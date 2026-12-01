@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { calculateATSScore } from '@/lib/ats-score';
 import { careerToolScopes, rendersOwnedVersion } from '@/lib/career-scopes';
 import { trackerTools } from '@/lib/tracker-tools';
 import { careerTools } from '@/lib/career-tools';
@@ -11,6 +13,12 @@ import {
 } from '@/lib/actions/resume-assistant-actions';
 import { resolveJobReference, jobReferenceSchema } from '@/lib/resume-assistant-input';
 import { renderResumePdfDraft } from '@/lib/resume-pdf-draft';
+
+const keywordCheckInput = z.strictObject({
+  resume_markdown: z.string().max(40_000).trim().min(1),
+  jd_text: z.string().max(12_000).trim().min(1),
+});
+const { $schema: _, ...keywordCheckSchema } = z.toJSONSchema(keywordCheckInput, { io: 'input' });
 
 export const RESUME_MCP_TOOLS = [
   {
@@ -80,12 +88,29 @@ export const RESUME_MCP_TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   },
+  {
+    name: 'rolepatch_check_keywords',
+    description:
+      'Compare supplied resume Markdown with a supplied job description using the same keyword checker as RolePatch. Returns the overlap score and matched and missing phrases. The text is sent to RolePatch for calculation. The tool reads no saved records, saves nothing, and uses no generation credits.',
+    inputSchema: keywordCheckSchema,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
   ...trackerTools,
   ...careerTools,
   ...careerResumeTools,
 ].map((tool) => {
   const oauth = { type: 'oauth2', scopes: careerToolScopes(tool.name, {}) };
-  const guest = ['rolepatch_resolve_job', 'rolepatch_tailor_resume', 'rolepatch_render_resume_pdf'];
+  const guest = [
+    'rolepatch_resolve_job',
+    'rolepatch_tailor_resume',
+    'rolepatch_render_resume_pdf',
+    'rolepatch_check_keywords',
+  ];
   const securitySchemes = guest.includes(tool.name) ? [{ type: 'noauth' }, oauth] : [oauth];
   return { ...tool, securitySchemes, _meta: { securitySchemes } };
 });
@@ -99,6 +124,16 @@ export async function callResumeMcpTool(name: string, args: unknown) {
 }
 
 async function callLegacyTool(name: string, args: unknown) {
+  if (name === 'rolepatch_check_keywords') {
+    const parsed = keywordCheckInput.safeParse(args);
+    if (!parsed.success)
+      return {
+        ok: false,
+        error: 'Supply 1–40,000 characters of resume_markdown and 1–12,000 characters of jd_text.',
+      };
+    const { resume_markdown, jd_text } = parsed.data;
+    return { ok: true, result: calculateATSScore(resume_markdown, jd_text) };
+  }
   if (name === 'rolepatch_render_resume_pdf') return renderResumePdfDraft(args);
   if (name === 'rolepatch_resume_profiles') {
     if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length)
