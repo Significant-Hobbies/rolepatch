@@ -64,6 +64,7 @@ export function careerToolScopes(name: string, input: unknown): string[] {
       'rolepatch_resolve_job',
       'rolepatch_tailor_resume',
       'rolepatch_render_resume_pdf',
+      'rolepatch_check_keywords',
     ].includes(name)
   )
     return ['resume'];

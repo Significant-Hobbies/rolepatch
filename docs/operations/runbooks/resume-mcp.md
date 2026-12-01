@@ -191,6 +191,7 @@ above and one owner-approved tool call. Actual ChatGPT connection and signed-in 
 - `rolepatch_resolve_job`: normalize a URL or board-qualified ID without fetching it.
 - `rolepatch_tailor_resume`: prepare a reviewed, unsaved draft; request `format: "pdf"` when the user asks for a file.
 - `rolepatch_render_resume_pdf`: render supplied draft Markdown without generation credits or persistence.
+- `rolepatch_check_keywords`: compare supplied `resume_markdown` and `jd_text` using the same keyword score as the editor. The request sends those fields to RolePatch. It uses no saved records or credits and does not persist the texts.
 
 Example tool arguments (synthetic data):
 
