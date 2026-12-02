@@ -192,7 +192,7 @@ const jobsPages = {
     href: '/jobs',
     label: 'Tracker',
     title: 'Jobs',
-    description: 'Track where you’ve applied. Add a job link to make a resume for that role.',
+    description: undefined,
   },
   discover: {
     href: '/jobs/discover',
@@ -291,10 +291,12 @@ function DashboardHeader({ view, resumes }: { view: JobsView; resumes: Resume[] 
           >
             {title}
           </h1>
-          <p className="mt-2 text-muted-foreground">{description}</p>
+          {description && <p className="mt-2 text-muted-foreground">{description}</p>}
         </div>
         {view !== 'queue' && (
           <NewJobButton
+            triggerLabel={view === 'tracker' ? 'Tailor a resume' : undefined}
+            triggerVariant={view === 'tracker' ? 'outline' : undefined}
             resumes={resumes
               .filter((r) => masterResumeReadiness(r.source).ready)
               .map((r) => ({ id: r.id, name: r.name }))}
@@ -771,7 +773,7 @@ export function Dashboard(props: DashboardProps) {
   }, [activeDetailsJob]);
 
   return (
-    <main className="min-w-0 flex-1 space-y-6 p-4 md:p-6">
+    <main className={`min-w-0 flex-1 p-4 md:p-6 ${view === 'tracker' ? 'space-y-4' : 'space-y-6'}`}>
       {!historyOnly && <DashboardHeader view={view} resumes={resumes} />}
       {dataPending && <DashboardLoading historyOnly={historyOnly} />}
 
@@ -779,7 +781,7 @@ export function Dashboard(props: DashboardProps) {
         <>
           {/* Alerts — interviews this week, overdue follow-ups */}
           {(alerts.interviewsThisWeek > 0 || alerts.overdueFollowUps > 0) && (
-            <div className="mb-8 flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               {alerts.interviewsThisWeek > 0 && (
                 <div className="flex items-center gap-2.5 bg-[var(--primary)]/10 border border-[var(--primary)]/20 text-[var(--primary)] rounded-xl px-4 py-2.5 text-xs font-bold">
                   <Calendar className="w-4 h-4" />
@@ -812,13 +814,13 @@ export function Dashboard(props: DashboardProps) {
           )}
 
           {!resumes.some((r) => masterResumeReadiness(r.source).ready) && (
-            <div className="mb-8 space-y-4 rounded-lg border border-[var(--border)] p-4">
+            <div className="space-y-3 rounded-lg border border-[var(--border)] p-4 text-sm">
               <p>
-                Start by{' '}
+                To tailor a resume for a job, start by{' '}
                 <Link href="/resume-builder" className="font-semibold underline">
                   completing your master resume
                 </Link>
-                , then add your first job.
+                .
               </p>
               <div className="flex flex-wrap gap-2">
                 <ResumeImportButton />

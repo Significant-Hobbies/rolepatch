@@ -395,32 +395,7 @@ export function ApplicationTracker({
     await onChange?.();
   }
   return (
-    <section aria-labelledby="application-tracker-heading" className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div>
-          <h2 id="application-tracker-heading" className="text-xl font-semibold tracking-tight">
-            Application tracker
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Use Add application to record a job you’ve already applied for.
-          </p>
-        </div>
-        {view === 'applications' && (
-          <Button
-            type="button"
-            disabled={loading || busy}
-            onClick={(event) => {
-              detailTrigger.current = event.currentTarget;
-              setSelected(undefined);
-              focusDetail.current = true;
-              setEdit(true);
-            }}
-          >
-            <Plus className="size-4" />
-            Add application
-          </Button>
-        )}
-      </div>
+    <section aria-label="Application tracker" className="min-w-0">
       <Tabs
         value={view}
         onValueChange={(next) => {
@@ -428,8 +403,12 @@ export function ApplicationTracker({
           if (next === 'analytics' && !analytics) void task(() => summarize(), 'analytics');
         }}
       >
-        <div className="border-b">
-          <TabsList aria-label="Application tracker views" variant="line" className="gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b">
+          <TabsList
+            aria-label="Application tracker views"
+            variant="line"
+            className="gap-2 sm:gap-4"
+          >
             <TabsTrigger value="applications" disabled={busy}>
               Applications
             </TabsTrigger>
@@ -437,6 +416,23 @@ export function ApplicationTracker({
               Analytics
             </TabsTrigger>
           </TabsList>
+          {view === 'applications' && (
+            <Button
+              type="button"
+              size="sm"
+              className="mb-1"
+              disabled={loading || busy}
+              onClick={(event) => {
+                detailTrigger.current = event.currentTarget;
+                setSelected(undefined);
+                focusDetail.current = true;
+                setEdit(true);
+              }}
+            >
+              <Plus className="size-4" />
+              Add application
+            </Button>
+          )}
         </div>
         <TabsContent value="analytics" className="pt-2">
           <fieldset disabled={busy} aria-busy={busy}>
@@ -518,7 +514,7 @@ export function ApplicationTracker({
                     name="query"
                     type="search"
                     aria-label="Search company, role or notes"
-                    placeholder="Search roles"
+                    placeholder="Search"
                     defaultValue={String(filter.query ?? '')}
                     className="pl-9"
                   />
@@ -592,7 +588,7 @@ export function ApplicationTracker({
                     <Table className="table-fixed">
                       <TableHeader className="bg-muted/40">
                         <TableRow>
-                          <TableHead scope="col">Company and role</TableHead>
+                          <TableHead scope="col">Role and company</TableHead>
                           <TableHead scope="col" className="w-28 sm:w-32">
                             Stage
                           </TableHead>
@@ -619,11 +615,11 @@ export function ApplicationTracker({
                                 }}
                               >
                                 <span className="min-w-0 flex-1">
-                                  <span className="block font-medium break-words">
-                                    {row.company}
+                                  <span className="block font-medium wrap-anywhere">
+                                    {row.role}
                                   </span>
                                   <span className="block text-xs leading-5 wrap-anywhere text-muted-foreground">
-                                    {row.role}
+                                    {row.company}
                                   </span>
                                 </span>
                                 <ChevronRight

@@ -25,9 +25,15 @@ import { localListResumes, localSaveJob } from '@/lib/local-storage';
 
 interface NewJobButtonProps {
   resumes: { id: string; name: string }[];
+  triggerLabel?: string;
+  triggerVariant?: React.ComponentProps<typeof Button>['variant'];
 }
 
-export function NewJobButton({ resumes: serverResumes }: NewJobButtonProps) {
+export function NewJobButton({
+  resumes: serverResumes,
+  triggerLabel = '+ Add Job',
+  triggerVariant,
+}: NewJobButtonProps) {
   const workspaceTheme = useWorkspaceTheme();
   const router = useRouter();
   const { isGuest, isPending: authPending } = useAuth();
@@ -182,12 +188,13 @@ export function NewJobButton({ resumes: serverResumes }: NewJobButtonProps) {
     >
       <SheetTrigger asChild>
         <Button
+          variant={triggerVariant}
           disabled={authPending || resumes.length === 0}
           title={
             resumes.length === 0 ? 'Complete your master resume before adding a job' : undefined
           }
         >
-          + Add Job
+          {triggerLabel}
         </Button>
       </SheetTrigger>
 
