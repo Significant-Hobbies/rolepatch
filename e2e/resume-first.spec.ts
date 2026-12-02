@@ -1,19 +1,19 @@
 import { expect, test } from './fixtures/workspace';
 import { resolve } from 'node:path';
 
-test('import unlocks Add Job only after a ready master survives reload', async ({
+test('import unlocks resume tailoring only after a ready master survives reload', async ({
   page,
   workspace,
 }) => {
   await workspace.signIn();
   await page.goto('/jobs');
-  await expect(page.getByRole('button', { name: '+ Add Job', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Tailor a resume', exact: true })).toBeDisabled();
   await page.goto('/resume-builder');
   await page.getByRole('button', { name: '+ New Resume', exact: true }).click();
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(page).toHaveURL(/resume-builder\?resume=/);
   await page.goto('/jobs');
-  await expect(page.getByRole('button', { name: '+ Add Job', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Tailor a resume', exact: true })).toBeDisabled();
   await page.goto('/resume-builder');
   await expect(page.getByRole('button', { name: 'Import Resume', exact: true })).toBeEnabled();
   await page
@@ -23,8 +23,8 @@ test('import unlocks Add Job only after a ready master survives reload', async (
   await page.reload();
   await expect(page.getByText('Master resume · ready for a job', { exact: true })).toBeVisible();
   await page.goto('/jobs');
-  await expect(page.getByRole('button', { name: '+ Add Job', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '+ Add Job', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Tailor a resume', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Tailor a resume', exact: true }).click();
   await expect(page.getByRole('combobox')).toContainText('synthetic');
 });
 

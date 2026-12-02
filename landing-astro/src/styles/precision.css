@@ -302,10 +302,29 @@ body > header, main#main, body > a[href="#main"], footer[data-fleet-footer="stud
 }
 main#main .mesh { background: var(--card); }
 main#main :is(mark, ins) { background: #b5daca; color: #18181b; }
+
+main#main #closing-cta {
+  padding-block: 3.5rem;
+}
+@media (min-width: 48rem) {
+  main#main #closing-cta {
+    padding-block: 5rem;
+  }
+}
+
 /* The shared footer was light. Give it its own dark treatment, independent of
    landing tokens, without modifying shared CSS or footer markup. */
 footer[data-fleet-footer="studio"] {
   color-scheme: dark;
   --accent: #27272a;
   --accent-foreground: #fafafa;
+}
+
+footer[data-catalog-id="rolepatch"] > .container-page:first-child {
+  container-type: inline-size;
+}
+footer[data-catalog-id="rolepatch"] > .container-page:first-child > p[aria-hidden="true"] {
+  /* Replace the shared wordmark's inline viewport sizing with the footer's content width. */
+  font-size: min(22cqi, 20rem) !important;
+  line-height: 1.05;
 }

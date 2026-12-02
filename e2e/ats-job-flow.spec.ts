@@ -65,7 +65,7 @@ test('master onboarding preserves every role, project and education on reload', 
     expect(source).toContain(point);
   expect(source).not.toContain('your.email@example.com');
   await page.getByRole('link', { name: 'Choose a job' }).click();
-  await page.getByRole('button', { name: '+ Add Job', exact: true }).click();
+  await page.getByRole('button', { name: 'Tailor a resume', exact: true }).click();
   const paste = page.getByRole('button', { name: /Paste the description instead/i });
   if (await paste.isVisible()) await paste.click();
   const jobForm = page.getByRole('dialog', { name: 'Add Job Application' });
@@ -163,7 +163,7 @@ test('Always include selections persist with the base resume and education stays
  * E2E tests for the ATS board job discovery + paste-URL → tailor flow.
  *
  * Tests the manual technique: Google site: queries → copy ATS URL →
- * paste into "Add Job" → scrape → tailor.
+ * paste into "Tailor a resume" → scrape → tailor.
  *
  * A local signed-in account exercises owner-scoped storage.
  * The actual scrape network call is not exercised here (covered by unit
@@ -269,8 +269,7 @@ test.describe('Add Job modal', () => {
   test('opens and accepts an ATS board URL', async ({ page, workspace }) => {
     await seedReadyMaster(page, workspace);
 
-    // Click Add Job
-    const addJobButton = page.getByRole('button', { name: /\+ Add Job/i });
+    const addJobButton = page.getByRole('button', { name: 'Tailor a resume', exact: true });
     await expect(addJobButton).toBeVisible();
     await addJobButton.click();
 
@@ -283,8 +282,6 @@ test.describe('Add Job modal', () => {
     await expect(urlInput).toBeVisible();
     await urlInput.fill('https://boards.greenhouse.io/acme/jobs/12345');
 
-    // Add Job submit button should be enabled (use exact match to distinguish
-    // from the dashboard "+ Add Job" trigger button)
     const submitButton = page.getByRole('button', { name: 'Add Job', exact: true });
     await expect(submitButton).toBeEnabled();
   });
@@ -295,7 +292,7 @@ test.describe('Add Job modal', () => {
   }) => {
     await seedReadyMaster(page, workspace);
 
-    await page.getByRole('button', { name: /\+ Add Job/i }).click();
+    await page.getByRole('button', { name: 'Tailor a resume', exact: true }).click();
     const readUrl = page.getByRole('button', { name: 'Read a posting URL instead' });
     if (await readUrl.isVisible()) await readUrl.click();
     await page.getByLabel('Job URL', { exact: true }).fill('http://127.0.0.1/job');
@@ -335,9 +332,11 @@ test.describe('Add Job modal', () => {
     );
   });
 
-  test('Add Job stays disabled and explains the missing master resume', async ({ page }) => {
+  test('Tailor a resume stays disabled and explains the missing master resume', async ({
+    page,
+  }) => {
     await page.goto('/dashboard');
-    const button = page.getByRole('button', { name: '+ Add Job', exact: true });
+    const button = page.getByRole('button', { name: 'Tailor a resume', exact: true });
     await expect(button).toBeDisabled();
     await expect(button).toHaveAttribute(
       'title',

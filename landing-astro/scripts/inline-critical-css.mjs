@@ -58,7 +58,7 @@ export async function runAstroInlineCss() {
 
   // Keep below-fold geometry, then reveal its decoration when the full CSS is ready.
   const layoutProperty =
-    /^(display|position|inset|top|right|bottom|left|float|clear|box-sizing|width|height|min-|max-|margin|padding|gap|row-gap|column-gap|grid|flex|align|justify|order|font|line-height|letter-spacing|text-(align|wrap|transform|indent|overflow)|white-space|word|overflow|border(?!.*(?:color|radius))|aspect-ratio|columns|column-width|column-count|list-style|vertical-align|writing-mode)/;
+    /^(display|position|inset|top|right|bottom|left|float|clear|box-sizing|width|height|min-|max-|margin|padding|gap|row-gap|column-gap|grid|flex|align|justify|order|font|line-height|letter-spacing|text-(align|wrap|transform|indent|overflow)|white-space|word|overflow|border(?!.*(?:color|radius))|aspect-ratio|container-type|columns|column-width|column-count|list-style|vertical-align|writing-mode)/;
   function isVariable(declaration) {
     // Lightning CSS also represents unsupported standard properties (text-wrap,
     // font-optical-sizing, font-synthesis, etc.) as `custom` declarations.
