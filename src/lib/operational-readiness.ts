@@ -141,18 +141,15 @@ export async function getOperationalReadiness(
   });
   const knowledgebaseReady =
     configured(env, 'RAG_SERVICE_KEY') && configured(env, 'ROLEPATCH_RAG_INDEX_ID');
-  const dodoCheckoutReady =
-    configured(env, 'DODO_PAYMENTS_API_KEY') &&
-    configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY') &&
-    configured(env, 'DODO_PAYMENTS_RETURN_URL') &&
-    configured(env, 'DODO_PRODUCT_STARTER') &&
-    configured(env, 'DODO_PRODUCT_PRO') &&
-    configured(env, 'DODO_PRODUCT_BULK');
   const dodoWebhookReady =
     configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY') &&
     configured(env, 'DODO_PRODUCT_STARTER') &&
     configured(env, 'DODO_PRODUCT_PRO') &&
     configured(env, 'DODO_PRODUCT_BULK');
+  const dodoCheckoutReady =
+    dodoWebhookReady &&
+    configured(env, 'DODO_PAYMENTS_API_KEY') &&
+    configured(env, 'DODO_PAYMENTS_RETURN_URL');
 
   return {
     generatedAt: input.now ?? Date.now(),
