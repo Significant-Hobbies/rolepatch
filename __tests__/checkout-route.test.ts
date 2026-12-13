@@ -163,14 +163,17 @@ describe('POST /api/checkout', () => {
     }
   );
 
-  it('reports a provider error when the hosted checkout URL is absent', async () => {
-    mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
-    mocks.checkoutCreate.mockResolvedValue({ checkout_url: null });
-    const { POST } = await import('@/app/api/checkout/route');
-    const response = await POST(makeReq({ packId: 'starter' }));
-    expect(response.status).toBe(502);
-    expect((await response.json()).detail.retryable).toBe(true);
-  });
+  it.each([null, '/pay', 'invalid', 'http://checkout.example.org'])(
+    'reports a provider error for an unusable checkout URL %s',
+    async (checkout_url) => {
+      mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+      mocks.checkoutCreate.mockResolvedValue({ checkout_url });
+      const { POST } = await import('@/app/api/checkout/route');
+      const response = await POST(makeReq({ packId: 'starter' }));
+      expect(response.status).toBe(502);
+      expect((await response.json()).detail.retryable).toBe(true);
+    }
+  );
 
   it('maps Dodo provider failures to retryable checkout copy', async () => {
     mocks.getSession.mockResolvedValue({

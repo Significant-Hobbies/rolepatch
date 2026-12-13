@@ -10,9 +10,9 @@ import { db } from '@/lib/db';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 const signingKey = Buffer.from('local-dodo-test-fixture').toString('base64');
 let sql: InstanceType<typeof DatabaseSync>;
-const requestHeaders = new Headers();
+const headers = vi.hoisted(() => vi.fn());
 
-vi.mock('next/headers', () => ({ headers: async () => requestHeaders }));
+vi.mock('next/headers', () => ({ headers }));
 vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(), batch: vi.fn() } }));
 
 beforeEach(() => {
@@ -61,12 +61,14 @@ function deliver(type: string, extra: Record<string, unknown> = {}) {
     },
   });
   const time = new Date();
+  const requestHeaders = new Headers();
   requestHeaders.set('webhook-id', 'test-delivery');
   requestHeaders.set('webhook-timestamp', String(Math.floor(time.getTime() / 1000)));
   requestHeaders.set(
     'webhook-signature',
     new Webhook(signingKey).sign('test-delivery', time, body)
   );
+  headers.mockResolvedValueOnce(requestHeaders);
   return POST(
     new Request('https://rolepatch.com/api/webhook/dodo-payments', { method: 'POST', body })
   );
@@ -123,4 +125,13 @@ it('keeps the full pack intact for manual reconciliation of a partial refund', a
   await deliver('payment.succeeded');
   expect((await deliver('refund.succeeded', { is_partial: true, amount: 100 })).status).toBe(422);
   expect(balance()).toBe(27);
+});
+
+it('keeps signatures and grants separate for two simultaneous payments', async () => {
+  const responses = await Promise.all([
+    deliver('payment.succeeded'),
+    deliver('payment.succeeded', { payment_id: 'payment-2' }),
+  ]);
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(balance()).toBe(37);
 });
