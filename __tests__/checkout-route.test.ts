@@ -139,11 +139,11 @@ describe('POST /api/checkout', () => {
       product_cart: [{ product_id: 'prod_pro', quantity: 1 }],
       customer: { email: 'user@example.com', name: 'User One' },
       return_url: 'https://rolepatch.com/pricing',
-      metadata: { user_id: 'user_1' },
+      metadata: { user_id: 'user_1', rolepatch_mode: 'test_mode' },
     });
   });
 
-  it.each(['DODO_PAYMENTS_API_KEY', 'DODO_PAYMENTS_WEBHOOK_KEY'])(
+  it.each(['DODO_PAYMENTS_API_KEY', 'DODO_PAYMENTS_WEBHOOK_KEY', 'DODO_PAYMENTS_ENVIRONMENT'])(
     'blocks checkout when %s is missing',
     async (key) => {
       vi.stubEnv(key, '');
@@ -162,6 +162,14 @@ describe('POST /api/checkout', () => {
       expect(mocks.checkoutCreate).not.toHaveBeenCalled();
     }
   );
+
+  it('does not start checkout for an ambiguous product mapping', async () => {
+    vi.stubEnv('DODO_PRODUCT_PRO', 'prod_starter');
+    mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+    const { POST } = await import('@/app/api/checkout/route');
+    expect((await POST(makeReq({ packId: 'starter' }))).status).toBe(400);
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+  });
 
   it.each([null, '/pay', 'invalid', 'http://checkout.example.org'])(
     'reports a provider error for an unusable checkout URL %s',

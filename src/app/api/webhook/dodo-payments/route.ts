@@ -3,19 +3,7 @@ import { Webhook } from 'standardwebhooks';
 import { v4 as uuid } from 'uuid';
 
 import { db } from '@/lib/db';
-import { getTokensForProduct } from '@/lib/token-config';
-
-interface DodoWebhookPayload {
-  type?: string;
-  data?: {
-    payment_id?: string;
-    is_partial?: boolean;
-    metadata?: { user_id?: string };
-    total_amount?: number;
-    currency?: string;
-    product_cart?: Array<{ product_id?: string }>;
-  };
-}
+import { isRecord, matchesCheckoutMode, parsePackPayment, parseRefund } from '@/lib/dodo-events';
 
 export async function POST(request: Request) {
   const headersList = await headers();
@@ -39,32 +27,20 @@ export async function POST(request: Request) {
     return new Response('Invalid signature', { status: 401 });
   }
 
-  let payload: DodoWebhookPayload;
+  let payload: unknown;
   try {
-    payload = JSON.parse(rawBody) as DodoWebhookPayload;
+    payload = JSON.parse(rawBody);
   } catch {
     return new Response('Invalid payload', { status: 400 });
   }
-  const eventType = payload.type ?? '';
+  if (!isRecord(payload) || typeof payload.type !== 'string')
+    return new Response('Invalid payload', { status: 400 });
+  const eventType = payload.type;
 
   if (eventType === 'payment.succeeded') {
-    const data = payload.data;
-    const paymentId: string | undefined = data?.payment_id;
-    const userId: string | undefined = data?.metadata?.user_id;
-    const totalAmount: number = data?.total_amount ?? 0;
-    const currency: string = data?.currency ?? 'USD';
-
-    // Extract product_id from the cart (we only ever send 1 item)
-    const productId: string | undefined = data?.product_cart?.[0]?.product_id;
-
-    if (!userId || !productId || !paymentId) {
-      return new Response('Missing required fields', { status: 400 });
-    }
-
-    const tokensToGrant = getTokensForProduct(productId);
-    if (!tokensToGrant) {
-      return new Response('Unknown product', { status: 400 });
-    }
+    const grant = parsePackPayment(payload.data);
+    if (!grant) return new Response('Invalid pack payment', { status: 400 });
+    const { paymentId, productId, userId, totalAmount, currency, tokensToGrant } = grant;
 
     const paymentById = {
       sql: 'SELECT id FROM payments WHERE id = ?',
@@ -110,27 +86,34 @@ export async function POST(request: Request) {
   }
 
   if (eventType === 'refund.succeeded') {
-    const data = payload.data;
-    const paymentId: string | undefined = data?.payment_id;
-
-    if (!paymentId) {
-      return new Response('Missing payment_id', { status: 400 });
-    }
-
-    if (data?.is_partial) {
+    const refund = parseRefund(payload.data);
+    if (!refund) return new Response('Invalid refund', { status: 400 });
+    const { paymentId } = refund;
+    if (refund.partial) {
       // There is no token proration policy. Leave this event unacknowledged
       // for reconciliation instead of revoking an entire pack.
       return new Response('Partial refund requires reconciliation', { status: 422 });
     }
 
     const payment = await db.execute({
-      sql: 'SELECT status FROM payments WHERE id = ?',
+      sql: `SELECT status, amount_cents, currency,
+            json_extract(dodo_payload, '$.data.metadata.rolepatch_mode') AS checkout_mode
+            FROM payments WHERE id = ?`,
       args: [paymentId],
     });
     const status = payment.rows[0]?.status;
     if (status === 'refunded') return new Response('Already processed', { status: 200 });
     if (status !== 'completed') {
       return new Response('Payment has not settled yet', { status: 503 });
+    }
+
+    const row = payment.rows[0];
+    if (
+      !matchesCheckoutMode(row.checkout_mode ?? undefined) ||
+      (refund.amount != null && refund.amount !== row.amount_cents) ||
+      (refund.currency != null && refund.currency !== row.currency)
+    ) {
+      return new Response('Refund requires reconciliation', { status: 422 });
     }
 
     // Recheck settlement inside the atomic batch. Concurrent deliveries that

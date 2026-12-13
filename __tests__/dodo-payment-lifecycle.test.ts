@@ -17,6 +17,9 @@ vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(), batch: vi.fn() } }));
 
 beforeEach(() => {
   vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', signingKey);
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+  vi.stubEnv('DODO_PRODUCT_PRO', 'pro-test');
+  vi.stubEnv('DODO_PRODUCT_BULK', 'bulk-test');
   vi.stubEnv('DODO_PRODUCT_STARTER', 'starter-test');
   sql = new DatabaseSync(':memory:');
   sql.exec(readFileSync('migrations/0001_initial_schema.sql', 'utf8'));
@@ -51,12 +54,26 @@ afterEach(() => {
 function deliver(type: string, extra: Record<string, unknown> = {}) {
   const body = JSON.stringify({
     type,
+    business_id: 'bus_fixture',
+    timestamp: new Date().toISOString(),
     data: {
       payment_id: 'payment-1',
-      metadata: { user_id: 'buyer' },
-      product_cart: [{ product_id: 'starter-test', quantity: 1 }],
-      total_amount: 500,
+      status: 'succeeded',
       currency: 'USD',
+      ...(type === 'refund.succeeded'
+        ? {
+            payload_type: 'Refund',
+            refund_id: 'ref_fixture',
+            is_partial: false,
+            amount: 500,
+            metadata: {},
+          }
+        : {
+            payload_type: 'Payment',
+            metadata: { user_id: 'buyer', rolepatch_mode: 'test_mode' },
+            product_cart: [{ product_id: 'starter-test', quantity: 1 }],
+            total_amount: 500,
+          }),
       ...extra,
     },
   });
@@ -134,4 +151,102 @@ it('keeps signatures and grants separate for two simultaneous payments', async (
   ]);
   expect(responses.map((response) => response.status)).toEqual([200, 200]);
   expect(balance()).toBe(37);
+});
+
+const starter = { product_id: 'starter-test', quantity: 1 };
+it.each([
+  { product_cart: [starter, { product_id: 'pro-test', quantity: 1 }] },
+  { product_cart: [starter, starter] },
+  { product_cart: { 0: starter } },
+  { product_cart: [{ product_id: 'starter-test' }] },
+  { product_cart: [{ ...starter, quantity: 0 }] },
+  { product_cart: [{ ...starter, quantity: 2 }] },
+  { product_cart: [{ ...starter, quantity: '1' }] },
+  { status: 'failed' },
+  { payload_type: 'Refund' },
+  { payment_id: '   ' },
+  { metadata: { user_id: 'buyer', rolepatch_mode: 'live_mode' } },
+  { currency: undefined },
+  { currency: 'ZZZ' },
+  { total_amount: undefined },
+  { total_amount: '500' },
+  { total_amount: 0 },
+  { total_amount: 0.5 },
+  { total_amount: -1 },
+  { total_amount: Number.MAX_SAFE_INTEGER + 1 },
+])('rejects invalid signed payment %# without changing the ledger', async (changes) => {
+  const response = await deliver('payment.succeeded', changes);
+  expect(response.status).toBe(400);
+  expect(balance()).toBe(17);
+  expect(sql.prepare('SELECT id FROM payments').all()).toEqual([]);
+});
+
+it('rejects ambiguous pack mappings', async () => {
+  vi.stubEnv('DODO_PRODUCT_PRO', ' starter-test ');
+  expect((await deliver('payment.succeeded')).status).toBe(400);
+  expect(balance()).toBe(17);
+});
+
+it.each([
+  { currency: 'USD', total_amount: 350, discount_id: 'disc_1' },
+  { currency: 'USD', total_amount: 0, discounts: [{ discount_id: 'disc_2', amount: 500 }] },
+  { currency: 'USD', total_amount: 550, tax: 50 },
+  { currency: 'JPY', total_amount: 760 },
+  { currency: 'KWD', total_amount: 1530 },
+])('records the actual charged minor units for %#', async (changes) => {
+  expect((await deliver('payment.succeeded', changes)).status).toBe(200);
+  expect(sql.prepare('SELECT amount_cents, currency FROM payments').get()).toEqual({
+    amount_cents: changes.total_amount,
+    currency: changes.currency,
+  });
+  expect(balance()).toBe(27);
+  expect(
+    (
+      await deliver('refund.succeeded', {
+        amount: changes.total_amount,
+        currency: changes.currency,
+      })
+    ).status
+  ).toBe(200);
+  expect(balance()).toBe(17);
+});
+
+it('continues to fulfil a legacy signed checkout and a full refund with nullable amounts', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(200);
+  expect(balance()).toBe(27);
+  expect((await deliver('refund.succeeded', { amount: null, currency: null })).status).toBe(200);
+  expect(balance()).toBe(17);
+});
+
+it.each([
+  { is_partial: undefined },
+  { is_partial: 'false' },
+  { refund_id: undefined },
+  { metadata: { rolepatch_mode: 'live_mode' } },
+  { status: 'pending' },
+  { amount: 100 },
+  { currency: 'EUR' },
+  { payload_type: 'Payment' },
+])('does not revoke a pack on an inconsistent refund %#', async (changes) => {
+  await deliver('payment.succeeded');
+  expect((await deliver('refund.succeeded', changes)).status).toBeGreaterThanOrEqual(400);
+  expect(balance()).toBe(27);
+  expect(sql.prepare('SELECT status FROM payments').get()).toEqual({ status: 'completed' });
+});
+
+it('rejects a refund when the configured mode no longer matches the original checkout', async () => {
+  await deliver('payment.succeeded');
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  expect((await deliver('refund.succeeded')).status).toBe(422);
+  expect(balance()).toBe(27);
+});
+
+it('accepts new live-mode orders and rejects their replay into a test environment', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const metadata = { user_id: 'buyer', rolepatch_mode: 'live_mode' };
+  expect((await deliver('payment.succeeded', { metadata })).status).toBe(200);
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+  expect((await deliver('payment.succeeded', { metadata })).status).toBe(400);
+  expect(balance()).toBe(27);
 });

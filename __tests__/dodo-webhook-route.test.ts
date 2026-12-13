@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.unstubAllEnvs();
   vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', 'whsec_test');
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
   vi.stubEnv('DODO_PRODUCT_STARTER', 'prod_starter');
   vi.stubEnv('DODO_PRODUCT_PRO', 'prod_pro');
   vi.stubEnv('DODO_PRODUCT_BULK', 'prod_bulk');
@@ -116,7 +117,7 @@ describe('POST /api/webhook/dodo-payments', () => {
           metadata: { user_id: 'user_1' },
           total_amount: 500,
           currency: 'USD',
-          product_cart: [{ product_id: 'prod_starter' }],
+          product_cart: [{ product_id: 'prod_starter', quantity: 1 }],
         },
       })
     );
@@ -149,7 +150,9 @@ describe('POST /api/webhook/dodo-payments', () => {
         data: {
           payment_id: 'pay_1',
           metadata: { user_id: 'user_1' },
-          product_cart: [{ product_id: 'prod_starter' }],
+          total_amount: 500,
+          currency: 'USD',
+          product_cart: [{ product_id: 'prod_starter', quantity: 1 }],
         },
       })
     );
@@ -165,7 +168,12 @@ describe('POST /api/webhook/dodo-payments', () => {
     });
 
     const { POST } = await import('@/app/api/webhook/dodo-payments/route');
-    const res = await POST(makeReq({ type: 'refund.succeeded', data: { payment_id: 'pay_1' } }));
+    const res = await POST(
+      makeReq({
+        type: 'refund.succeeded',
+        data: { payment_id: 'pay_1', refund_id: 'ref_1', status: 'succeeded', is_partial: false },
+      })
+    );
 
     expect(res.status).toBe(200);
     expect(mocks.dbBatch).toHaveBeenCalledWith([
@@ -190,11 +198,16 @@ describe('POST /api/webhook/dodo-payments', () => {
 
     const { POST } = await import('@/app/api/webhook/dodo-payments/route');
     await expect(
-      POST(makeReq({ type: 'refund.succeeded', data: { payment_id: 'pay_1' } }))
+      POST(
+        makeReq({
+          type: 'refund.succeeded',
+          data: { payment_id: 'pay_1', refund_id: 'ref_1', status: 'succeeded', is_partial: false },
+        })
+      )
     ).rejects.toThrow(writeFailure);
 
     expect(mocks.dbExecute).toHaveBeenCalledWith({
-      sql: 'SELECT status FROM payments WHERE id = ?',
+      sql: expect.stringContaining('FROM payments WHERE id = ?'),
       args: ['pay_1'],
     });
     expect(mocks.dbBatch).toHaveBeenCalledOnce();

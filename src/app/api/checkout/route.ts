@@ -4,9 +4,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { getAuth } from '@/lib/auth';
-import { getProductId } from '@/lib/token-config';
-
-let _client: DodoPayments | null = null;
+import { getDodoMode, getProductId } from '@/lib/token-config';
 
 type CheckoutErrorReason = 'not_configured' | 'provider_unavailable';
 
@@ -23,7 +21,9 @@ class CheckoutServiceError extends Error {
 }
 
 function getClient() {
+  const environment = getDodoMode(process.env.DODO_PAYMENTS_ENVIRONMENT);
   if (
+    !environment ||
     !process.env.DODO_PAYMENTS_API_KEY?.trim() ||
     !process.env.DODO_PAYMENTS_WEBHOOK_KEY?.trim()
   ) {
@@ -33,14 +33,11 @@ function getClient() {
       false
     );
   }
-  if (!_client) {
-    _client = new DodoPayments({
-      bearerToken: process.env.DODO_PAYMENTS_API_KEY,
-      environment:
-        (process.env.DODO_PAYMENTS_ENVIRONMENT as 'test_mode' | 'live_mode') ?? 'test_mode',
-    });
-  }
-  return _client;
+  const client = new DodoPayments({
+    bearerToken: process.env.DODO_PAYMENTS_API_KEY,
+    environment,
+  });
+  return { client, environment };
 }
 
 function checkoutErrorResponse(error: unknown) {
@@ -99,12 +96,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const client = getClient();
+    const { client, environment } = getClient();
     const checkoutSession = await client.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer: { email, name: name ?? '' },
       return_url: process.env.DODO_PAYMENTS_RETURN_URL,
-      metadata: { user_id: userId },
+      metadata: { user_id: userId, rolepatch_mode: environment },
     });
 
     if (

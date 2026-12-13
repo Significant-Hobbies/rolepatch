@@ -12,13 +12,24 @@ const TOKEN_PACKS = [
   { id: 'bulk', name: 'Bulk', tokens: 100, price: 3000, priceLabel: '$30', perToken: '$0.30' },
 ] as const;
 
-export function getProductId(packId: string): string | null {
+export function getDodoMode(mode: string | undefined) {
+  return mode === 'test_mode' || mode === 'live_mode' ? mode : null;
+}
+
+export function getProductId(
+  packId: string,
+  env: Record<string, string | undefined> = process.env
+): string | null {
   const envMap: Record<string, string | undefined> = {
-    starter: process.env.DODO_PRODUCT_STARTER,
-    pro: process.env.DODO_PRODUCT_PRO,
-    bulk: process.env.DODO_PRODUCT_BULK,
+    starter: env.DODO_PRODUCT_STARTER,
+    pro: env.DODO_PRODUCT_PRO,
+    bulk: env.DODO_PRODUCT_BULK,
   };
-  return Object.hasOwn(envMap, packId) ? envMap[packId]?.trim() || null : null;
+  if (!Object.hasOwn(envMap, packId)) return null;
+  const id = envMap[packId]?.trim();
+  return id && Object.values(envMap).filter((value) => value?.trim() === id).length === 1
+    ? id
+    : null;
 }
 
 export function getTokensForProduct(productId: string): number | null {
