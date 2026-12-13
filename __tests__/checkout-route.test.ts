@@ -51,6 +51,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.unstubAllEnvs();
   vi.stubEnv('DODO_PAYMENTS_API_KEY', 'dodo_test_key');
+  vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', 'test_fixture');
   vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
   vi.stubEnv('DODO_PAYMENTS_RETURN_URL', 'https://rolepatch.com/pricing');
   vi.stubEnv('DODO_PRODUCT_STARTER', 'prod_starter');
@@ -75,19 +76,22 @@ describe('POST /api/checkout', () => {
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
   });
 
-  it('rejects unknown token packs before creating a checkout session', async () => {
-    mocks.getSession.mockResolvedValue({
-      user: { id: 'user_1', email: 'user@example.com', name: 'User One' },
-    });
+  it.each(['enterprise', 'constructor', '__proto__'])(
+    'rejects unknown pack %s before checkout',
+    async (packId) => {
+      mocks.getSession.mockResolvedValue({
+        user: { id: 'user_1', email: 'user@example.com', name: 'User One' },
+      });
 
-    const { POST } = await import('@/app/api/checkout/route');
-    const res = await POST(makeReq({ packId: 'enterprise' }));
+      const { POST } = await import('@/app/api/checkout/route');
+      const res = await POST(makeReq({ packId }));
 
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'Invalid pack' });
-    expect(mocks.dodoConstructor).not.toHaveBeenCalled();
-    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
-  });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Invalid pack' });
+      expect(mocks.dodoConstructor).not.toHaveBeenCalled();
+      expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects malformed JSON before creating a checkout session', async () => {
     mocks.getSession.mockResolvedValue({
@@ -139,21 +143,33 @@ describe('POST /api/checkout', () => {
     });
   });
 
-  it('returns safe config copy when checkout secrets are missing', async () => {
-    vi.stubEnv('DODO_PAYMENTS_API_KEY', '');
-    mocks.getSession.mockResolvedValue({
-      user: { id: 'user_1', email: 'user@example.com', name: 'User One' },
-    });
+  it.each(['DODO_PAYMENTS_API_KEY', 'DODO_PAYMENTS_WEBHOOK_KEY'])(
+    'blocks checkout when %s is missing',
+    async (key) => {
+      vi.stubEnv(key, '');
+      mocks.getSession.mockResolvedValue({
+        user: { id: 'user_1', email: 'user@example.com', name: 'User One' },
+      });
 
+      const { POST } = await import('@/app/api/checkout/route');
+      const res = await POST(makeReq({ packId: 'starter' }));
+
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({
+        error: 'Checkout is not configured yet. Please try again later.',
+        detail: { reason: 'not_configured', retryable: false },
+      });
+      expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reports a provider error when the hosted checkout URL is absent', async () => {
+    mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+    mocks.checkoutCreate.mockResolvedValue({ checkout_url: null });
     const { POST } = await import('@/app/api/checkout/route');
-    const res = await POST(makeReq({ packId: 'starter' }));
-
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({
-      error: 'Checkout is not configured yet. Please try again later.',
-      detail: { reason: 'not_configured', retryable: false },
-    });
-    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+    const response = await POST(makeReq({ packId: 'starter' }));
+    expect(response.status).toBe(502);
+    expect((await response.json()).detail.retryable).toBe(true);
   });
 
   it('maps Dodo provider failures to retryable checkout copy', async () => {

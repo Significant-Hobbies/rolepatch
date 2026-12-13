@@ -18,7 +18,7 @@ export function getProductId(packId: string): string | null {
     pro: process.env.DODO_PRODUCT_PRO,
     bulk: process.env.DODO_PRODUCT_BULK,
   };
-  return envMap[packId] ?? null;
+  return Object.hasOwn(envMap, packId) ? envMap[packId]?.trim() || null : null;
 }
 
 export function getTokensForProduct(productId: string): number | null {

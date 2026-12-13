@@ -23,7 +23,7 @@ class CheckoutServiceError extends Error {
 }
 
 function getClient() {
-  if (!process.env.DODO_PAYMENTS_API_KEY) {
+  if (!process.env.DODO_PAYMENTS_API_KEY?.trim()) {
     throw new CheckoutServiceError(
       'not_configured',
       'Checkout is not configured yet. Please try again later.',
@@ -88,7 +88,10 @@ export async function POST(request: NextRequest) {
   const { id: userId, email, name } = session.user;
 
   try {
-    if (!process.env.DODO_PAYMENTS_RETURN_URL) {
+    if (
+      !process.env.DODO_PAYMENTS_RETURN_URL?.trim() ||
+      !process.env.DODO_PAYMENTS_WEBHOOK_KEY?.trim()
+    ) {
       throw new CheckoutServiceError(
         'not_configured',
         'Checkout is not configured yet. Please try again later.',
@@ -104,6 +107,16 @@ export async function POST(request: NextRequest) {
       metadata: { user_id: userId },
     });
 
+    if (
+      !checkoutSession.checkout_url ||
+      new URL(checkoutSession.checkout_url).protocol !== 'https:'
+    ) {
+      throw new CheckoutServiceError(
+        'provider_unavailable',
+        'Checkout is temporarily unavailable. Try again in a few minutes.',
+        true
+      );
+    }
     return NextResponse.json({ checkout_url: checkoutSession.checkout_url });
   } catch (error) {
     return checkoutErrorResponse(error);

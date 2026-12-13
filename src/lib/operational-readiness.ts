@@ -143,6 +143,7 @@ export async function getOperationalReadiness(
     configured(env, 'RAG_SERVICE_KEY') && configured(env, 'ROLEPATCH_RAG_INDEX_ID');
   const dodoCheckoutReady =
     configured(env, 'DODO_PAYMENTS_API_KEY') &&
+    configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY') &&
     configured(env, 'DODO_PAYMENTS_RETURN_URL') &&
     configured(env, 'DODO_PRODUCT_STARTER') &&
     configured(env, 'DODO_PRODUCT_PRO') &&
@@ -223,11 +224,11 @@ export async function getOperationalReadiness(
         label: 'Payment checkout',
         status: dodoCheckoutReady ? 'ready' : 'needs_setup',
         detail: dodoCheckoutReady
-          ? 'Dodo checkout API, return URL, and token product IDs are configured.'
-          : 'Dodo checkout needs an API key, return URL, and starter/pro/bulk product IDs.',
+          ? 'Dodo checkout API, webhook verification, return URL, and token product IDs are configured.'
+          : 'Dodo checkout needs an API key, webhook verification, return URL, and starter/pro/bulk product IDs.',
         nextStep: dodoCheckoutReady
           ? undefined
-          : 'Configure DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
+          : 'Configure DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
       },
       {
         id: 'payment-webhook',
