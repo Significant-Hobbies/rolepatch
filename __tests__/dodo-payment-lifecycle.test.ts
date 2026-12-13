@@ -250,3 +250,20 @@ it('accepts new live-mode orders and rejects their replay into a test environmen
   expect((await deliver('payment.succeeded', { metadata })).status).toBe(400);
   expect(balance()).toBe(27);
 });
+
+it.each([undefined, 'production'])(
+  'retries both marked and legacy orders when mode is %s',
+  async (mode) => {
+    vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', mode);
+    expect((await deliver('payment.succeeded')).status).toBe(503);
+    expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(
+      503
+    );
+    expect(balance()).toBe(17);
+    vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+    expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(
+      200
+    );
+    expect(balance()).toBe(27);
+  }
+);

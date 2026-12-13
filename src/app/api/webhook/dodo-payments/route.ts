@@ -5,11 +5,13 @@ import { v4 as uuid } from 'uuid';
 import { db } from '@/lib/db';
 import { isRecord, matchesCheckoutMode, parsePackPayment, parseRefund } from '@/lib/dodo-events';
 
+import { getDodoMode } from '@/lib/token-config';
+
 export async function POST(request: Request) {
   const headersList = await headers();
   const rawBody = await request.text();
   const webhookKey = process.env.DODO_PAYMENTS_WEBHOOK_KEY?.trim();
-  if (!webhookKey) {
+  if (!webhookKey || !getDodoMode(process.env.DODO_PAYMENTS_ENVIRONMENT)) {
     return new Response('Webhook not configured', { status: 503 });
   }
 
