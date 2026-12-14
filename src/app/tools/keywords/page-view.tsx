@@ -49,22 +49,39 @@ export function KeywordsToolPageView(view: ReturnType<typeof useKeywordsToolPage
   'use no memo';
   return (
     <main className="max-w-6xl mx-auto px-6 py-16">
-      <div className="text-center mb-12 space-y-4">
+      <div className="text-center mb-8 space-y-4">
         <h1 className="font-serif text-4xl sm:text-5xl font-bold tracking-tight text-foreground">
           Free Resume Keyword Checker
         </h1>
         <p className="text-[var(--muted-foreground)] text-lg max-w-2xl mx-auto leading-relaxed">
-          Check how well your resume matches a job description. See matched and missing keywords
-          instantly. Free, no sign-up required.
+          Compare your resume with a job description in your browser. No sign-in required.
         </p>
+        {(view.isEmpty || view.isSample) && (
+          <div className="space-y-2">
+            <Button type="button" variant="outline" onClick={view.toggleSample}>
+              {view.isSample ? 'Clear example' : 'Try a sample comparison'}
+            </Button>
+            {view.isSample && view.result && (
+              <p role="status" className="mx-auto max-w-xl text-sm leading-6">
+                {view.result.matchedKeywords.length} of {view.result.totalKeywords} terms match. The
+                job asks for Kubernetes. This fictional resume supports Docker, so leave Kubernetes
+                out unless you have used it.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="space-y-2">
-          <Label className="text-sm font-bold text-[var(--muted-foreground)] uppercase tracking-widest">
+          <Label
+            htmlFor="keyword-resume"
+            className="text-sm font-bold text-[var(--muted-foreground)] uppercase tracking-widest"
+          >
             Your Resume
           </Label>
           <Textarea
+            id="keyword-resume"
             value={view.resumeText}
             onChange={(e) => {
               view.setResumeText(e.target.value);
@@ -75,10 +92,14 @@ export function KeywordsToolPageView(view: ReturnType<typeof useKeywordsToolPage
           />
         </div>
         <div className="space-y-2">
-          <Label className="text-sm font-bold text-[var(--muted-foreground)] uppercase tracking-widest">
+          <Label
+            htmlFor="keyword-job"
+            className="text-sm font-bold text-[var(--muted-foreground)] uppercase tracking-widest"
+          >
             Job Description
           </Label>
           <Textarea
+            id="keyword-job"
             value={view.jdText}
             onChange={(e) => {
               view.setJdText(e.target.value);

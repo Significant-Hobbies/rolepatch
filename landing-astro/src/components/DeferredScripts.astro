@@ -9,6 +9,7 @@
       const name = link?.getAttribute('data-app-health-event') || {
         '/resume-builder': 'workspace_opened',
         '/pricing': 'pricing_opened',
+        '/tools/keywords': 'free_tools_opened',
         '/tools': 'free_tools_opened',
       }[link?.getAttribute('href')];
       if (name) events.push(name);

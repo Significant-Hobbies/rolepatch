@@ -30,6 +30,30 @@ describe('public keyword coverage', () => {
     expect(screen.queryByText(`${coverage}%`)).not.toBeInTheDocument();
   });
 
+  it('runs a fictional comparison and clears both fields and the example result', () => {
+    render(<KeywordsToolPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try a sample comparison' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Kubernetes');
+    expect(screen.getByText('kubernetes')).toBeInTheDocument();
+    expect(screen.getByText('docker')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear example' }));
+    expect(screen.getByLabelText('Your Resume')).toHaveValue('');
+    expect(screen.getByLabelText('Job Description')).toHaveValue('');
+    expect(screen.queryByText(/keywords matched/)).not.toBeInTheDocument();
+  });
+
+  it.each(['Your Resume', 'Job Description'])('protects edits in %s', (label) => {
+    render(<KeywordsToolPage />);
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'Draft' } });
+    expect(screen.queryByRole('button', { name: /sample comparison/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try a sample comparison' }));
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'Edited' } });
+    expect(screen.queryByRole('button', { name: 'Clear example' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(label)).toHaveValue('Edited');
+  });
+
   it('does not present a percentage when the job description has no usable terms', () => {
     render(<KeywordsToolPage />);
     fireEvent.change(screen.getByPlaceholderText('Paste your resume text here...'), {
