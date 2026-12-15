@@ -110,6 +110,7 @@ const pricing = () => (
   <PricingCardsView
     paymentVerified={false}
     resumingPayment={false}
+    signingIn={false}
     isGuest
     error={null}
     loadingPack={null}

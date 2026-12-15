@@ -26,25 +26,30 @@ const TOKEN_PACKS = [
   },
 ];
 
+function PaymentSignIn(view: ReturnType<typeof usePricingCardsSourceState>) {
+  return (
+    <div className="mx-auto max-w-md rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-center text-sm text-foreground">
+      <p>Sign in with the account you used at checkout to check your payment and token balance.</p>
+      <Button
+        type="button"
+        disabled={view.signingIn}
+        className="mt-3 min-h-[44px]"
+        onClick={view.handleGuestSignIn}
+      >
+        {view.signingIn ? 'Connecting to Google…' : 'Sign in to check payment'}
+      </Button>
+      {view.error && (
+        <p role="alert" className="mt-3">
+          {view.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PricingCardsView(view: ReturnType<typeof usePricingCardsSourceState>) {
   'use no memo';
-  if (view.resumingPayment) {
-    return (
-      <div className="mx-auto max-w-md rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-center text-sm text-foreground">
-        <p>
-          Sign in with the account you used at checkout to check your payment and token balance.
-        </p>
-        <Button type="button" className="mt-3 min-h-[44px]" onClick={view.handleGuestSignIn}>
-          Sign in to check payment
-        </Button>
-        {view.error && (
-          <p role="alert" className="mt-3">
-            {view.error}
-          </p>
-        )}
-      </div>
-    );
-  }
+  if (view.resumingPayment) return <PaymentSignIn {...view} />;
   return (
     <div>
       {view.paymentVerified && (

@@ -111,11 +111,19 @@ it('lets buyers recheck only the pending transaction and removes stale notices w
 it('resumes the exact payment after sign-in without showing a false zero balance or another purchase', async () => {
   const user = userEvent.setup();
   mockUseAuth.mockReturnValue({ isGuest: true });
-  mockSignInSocial.mockResolvedValueOnce({ error: { message: 'Could not connect' } });
+  let finishSignIn!: (result: unknown) => void;
+  mockSignInSocial.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSignIn = resolve;
+    })
+  );
   render(<PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId: 'pay_next' }} />);
   expect(screen.queryByText(/tokens remaining/)).toBeNull();
   expect(screen.queryByText(/Sign in to purchase/)).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Sign in to check payment' }));
+  await user.dblClick(screen.getByRole('button', { name: 'Sign in to check payment' }));
+  expect(screen.getByRole('button', { name: 'Connecting to Google…' })).toBeDisabled();
+  expect(mockSignInSocial).toHaveBeenCalledTimes(1);
+  finishSignIn({ error: { message: 'Could not connect' } });
   expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Try again.');
   expect(mockSignInSocial).toHaveBeenCalledWith({
     provider: 'google',

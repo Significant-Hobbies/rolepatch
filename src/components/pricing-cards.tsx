@@ -17,6 +17,7 @@ export function usePricingCardsSourceState({
 }) {
   const { isGuest } = useAuth();
   const [loadingPack, setLoadingPack] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleBuy(packId: string) {
@@ -41,6 +42,8 @@ export function usePricingCardsSourceState({
   }
 
   function handleGuestSignIn() {
+    if (signingIn) return;
+    setSigningIn(true);
     setError(null);
     authClient.signIn
       .social({
@@ -70,10 +73,12 @@ export function usePricingCardsSourceState({
           reason: error instanceof Error ? error.message : 'Google sign-in failed',
           source: 'pricing-cards',
         });
-      });
+      })
+      .finally(() => setSigningIn(false));
   }
 
   return {
+    signingIn,
     paymentVerified,
     resumingPayment: Boolean(resumePaymentId),
     error,
