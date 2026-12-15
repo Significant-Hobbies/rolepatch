@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { getAuth } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { getDodoMode, getProductId } from '@/lib/token-config';
+import { getDodoMode, getProductId, isTokenPack } from '@/lib/token-config';
 
 const checkoutStatus = {
   not_configured: 503,
@@ -42,7 +42,7 @@ function getClient() {
     );
   }
   const client = new DodoPayments({
-    bearerToken: process.env.DODO_PAYMENTS_API_KEY,
+    bearerToken: process.env.DODO_PAYMENTS_API_KEY.trim(),
     environment,
   });
   return { client, environment };
@@ -122,13 +122,19 @@ export async function POST(request: NextRequest) {
     typeof body === 'object' && body !== null && 'packId' in body
       ? (body as { packId?: unknown }).packId
       : undefined;
-  if (typeof packId !== 'string') {
+  if (typeof packId !== 'string' || !isTokenPack(packId)) {
     return NextResponse.json({ error: 'Invalid pack' }, { status: 400 });
   }
 
   const productId = getProductId(packId);
   if (!productId) {
-    return NextResponse.json({ error: 'Invalid pack' }, { status: 400 });
+    return checkoutErrorResponse(
+      new CheckoutServiceError(
+        'not_configured',
+        'Checkout is not configured yet. Please try again later.',
+        false
+      )
+    );
   }
 
   const { id: userId, email, name } = session.user;
@@ -147,7 +153,7 @@ export async function POST(request: NextRequest) {
     const checkoutSession = await client.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer: { email, name: name ?? '' },
-      return_url: process.env.DODO_PAYMENTS_RETURN_URL,
+      return_url: process.env.DODO_PAYMENTS_RETURN_URL.trim(),
       metadata: { user_id: userId, rolepatch_mode: environment },
     });
 

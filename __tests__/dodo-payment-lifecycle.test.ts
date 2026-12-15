@@ -305,7 +305,10 @@ it('confirms only the signed-in buyer’s exact settled payment, even across del
   vi.mocked(db.execute).mockClear();
   expect(await pricing(query)).toEqual({
     balance: 0,
-    payment: { state: 'sign-in', paymentId: 'pay_next' },
+    payment: { state: 'sign-in', paymentId: 'pay_next', unconfirmed: false },
+  });
+  expect(await pricing({ payment_id: 'pay_next', status: 'cancelled' })).toMatchObject({
+    payment: { state: 'sign-in', unconfirmed: true },
   });
   expect(db.execute).not.toHaveBeenCalled();
   vi.mocked(getCurrentUserId).mockResolvedValue('buyer');

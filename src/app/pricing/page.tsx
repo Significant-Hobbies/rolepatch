@@ -33,7 +33,9 @@ export default async function PricingPage({
   }
 
   const userId = await getCurrentUserId();
-  if (!userId) return <PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId }} />;
+  const unconfirmed = status === 'failed' || status === 'cancelled';
+  if (!userId)
+    return <PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId, unconfirmed }} />;
 
   // Read the balance and signed webhook outcome from the same snapshot.
   // Redirect parameters can never confirm a payment or grant tokens.
@@ -48,6 +50,6 @@ export default async function PricingPage({
   if (settled === 'completed' || settled === 'refunded') {
     return <PublicPricingView balance={balance} payment={{ state: settled }} />;
   }
-  const state = status === 'failed' || status === 'cancelled' ? 'unconfirmed' : 'pending';
+  const state = unconfirmed ? 'unconfirmed' : 'pending';
   return <PublicPricingView balance={balance} payment={{ state, paymentId }} />;
 }

@@ -16,6 +16,10 @@ export function getDodoMode(mode: string | undefined) {
   return mode === 'test_mode' || mode === 'live_mode' ? mode : null;
 }
 
+export function isTokenPack(packId: string) {
+  return TOKEN_PACKS.some((pack) => pack.id === packId);
+}
+
 export function getProductId(
   packId: string,
   env: Record<string, string | undefined> = process.env

@@ -21,7 +21,8 @@ export function PublicPricingView({
   balance: number;
   payment?:
     | { state: 'completed' | 'refunded' }
-    | { state: 'pending' | 'unconfirmed' | 'sign-in'; paymentId: string };
+    | { state: 'pending' | 'unconfirmed'; paymentId: string }
+    | { state: 'sign-in'; paymentId: string; unconfirmed?: boolean };
 }) {
   'use no memo';
   return (
@@ -68,6 +69,7 @@ export function PublicPricingView({
       )}
       <PricingCards
         paymentVerified={payment?.state === 'completed'}
+        resumeUnconfirmed={payment?.state === 'sign-in' && payment.unconfirmed}
         resumePaymentId={payment?.state === 'sign-in' ? payment.paymentId : undefined}
       />
 

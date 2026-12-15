@@ -119,7 +119,12 @@ it('resumes the exact payment after sign-in without showing a false zero balance
       finishSignIn = resolve;
     })
   );
-  render(<PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId: 'pay_next' }} />);
+  render(
+    <PublicPricingView
+      balance={0}
+      payment={{ state: 'sign-in', paymentId: 'pay_next', unconfirmed: true }}
+    />
+  );
   expect(screen.queryByText(/tokens remaining/)).toBeNull();
   expect(screen.queryByText(/Sign in to purchase/)).toBeNull();
   await user.dblClick(screen.getByRole('button', { name: 'Sign in to check payment' }));
@@ -130,7 +135,7 @@ it('resumes the exact payment after sign-in without showing a false zero balance
   expect(screen.getByRole('button', { name: 'Sign in to check payment' })).toBeEnabled();
   expect(mockSignInSocial).toHaveBeenCalledWith({
     provider: 'google',
-    callbackURL: '/pricing?payment_id=pay_next',
+    callbackURL: '/pricing?payment_id=pay_next&status=failed',
   });
   expect(mockFetch).not.toHaveBeenCalled();
 });

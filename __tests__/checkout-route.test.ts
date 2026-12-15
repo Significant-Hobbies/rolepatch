@@ -126,6 +126,8 @@ describe('POST /api/checkout', () => {
   });
 
   it('creates a Dodo checkout session for the selected pack and authenticated user', async () => {
+    vi.stubEnv('DODO_PAYMENTS_API_KEY', ' dodo_test_key ');
+    vi.stubEnv('DODO_PAYMENTS_RETURN_URL', ' https://rolepatch.com/pricing ');
     mocks.getSession.mockResolvedValue({
       user: { id: 'user_1', email: 'user@example.com', name: 'User One' },
     });
@@ -202,11 +204,17 @@ describe('POST /api/checkout', () => {
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
   });
 
-  it('does not start checkout for an ambiguous product mapping', async () => {
-    vi.stubEnv('DODO_PRODUCT_PRO', 'prod_starter');
+  it.each([
+    ['DODO_PRODUCT_PRO', 'prod_starter'],
+    ['DODO_PRODUCT_STARTER', ''],
+  ])('reports unavailable checkout for invalid %s setup', async (key, value) => {
+    vi.stubEnv(key, value);
     mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
     const { POST } = await import('@/app/api/checkout/route');
-    expect((await POST(makeReq({ packId: 'starter' }))).status).toBe(400);
+    const response = await POST(makeReq({ packId: 'starter' }));
+    expect(response.status).toBe(503);
+    expect((await response.json()).detail.reason).toBe('not_configured');
+    expect(mocks.batch).not.toHaveBeenCalled();
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
   });
 

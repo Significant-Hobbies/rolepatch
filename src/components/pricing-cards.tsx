@@ -11,9 +11,11 @@ import { captureAuthFailure } from '@/lib/foundry-monitoring';
 export function usePricingCardsSourceState({
   paymentVerified,
   resumePaymentId,
+  resumeUnconfirmed,
 }: {
   paymentVerified: boolean;
   resumePaymentId?: string;
+  resumeUnconfirmed?: boolean;
 }) {
   const { isGuest } = useAuth();
   const [loadingPack, setLoadingPack] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function usePricingCardsSourceState({
       const result = await authClient.signIn.social({
         provider: 'google',
         callbackURL: resumePaymentId
-          ? `/pricing?payment_id=${encodeURIComponent(resumePaymentId)}`
+          ? `/pricing?payment_id=${encodeURIComponent(resumePaymentId)}${resumeUnconfirmed ? '&status=failed' : ''}`
           : '/pricing',
       });
       // Better Auth starts navigation before its promise settles.
