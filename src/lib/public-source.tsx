@@ -78,7 +78,9 @@ const toolNodes: Record<string, () => ReactNode> = {
       canAnalyze={false}
       setResumeText={noop}
       setJdText={noop}
-      setResult={noop}
+      baseline={null}
+      revise={noop}
+      clearFields={noop}
       handleAnalyze={noop}
     />
   ),

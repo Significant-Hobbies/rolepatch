@@ -58,12 +58,20 @@ export function AtsCheckPageView(view: ReturnType<typeof useAtsCheckPageSourceSt
         </section>
       )}
       <p className="mt-8 text-sm leading-6 text-[var(--muted-foreground)]">
-        Next, follow the{' '}
+        <a
+          href="/tools/keywords"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-foreground underline underline-offset-2"
+        >
+          Compare your resume with a job description
+        </a>{' '}
+        in a new tab. Paste both texts there to check keyword coverage. For more checks, follow the{' '}
         <Link href="/tools" className="text-foreground underline underline-offset-2">
           complete resume review path
         </Link>{' '}
-        to compare job terms, review bullets and inspect your revisions. Open the final file
-        yourself to check its layout and extracted reading order.
+        to review bullets and inspect revisions. Open the final file yourself to check its layout
+        and extracted reading order.
       </p>
     </main>
   );
