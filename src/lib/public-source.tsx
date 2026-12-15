@@ -215,7 +215,7 @@ export function publicSourceMarkdown(path: string): string | null {
           '/tools': <ToolsPage />,
           '/blog': <BlogPage />,
           '/proof': proof(),
-          '/pricing': <PublicPricingView balance={0} paymentVerified={false} />,
+          '/pricing': <PublicPricingView balance={0} />,
         } as Record<string, ReactNode>
       )[path];
     if (!node) return null;

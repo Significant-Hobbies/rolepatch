@@ -15,23 +15,39 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://rolepatch.com/pricing' },
 };
 
-async function hasRecentPayment(): Promise<boolean> {
-  const userId = await getCurrentUserId();
-  if (!userId) return false;
-  const result = await db.execute({
-    sql: `SELECT id FROM payments WHERE user_id = ? AND status = 'completed' AND created_at > unixepoch() - 300 LIMIT 1`,
-    args: [userId],
-  });
-  return result.rows.length > 0;
-}
+type SearchParams = Record<string, string | string[] | undefined>;
 
-export default async function PricingPage() {
+export default async function PricingPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
   preload('/fonts/space-grotesk-public-700.woff2', {
     as: 'font',
     type: 'font/woff2',
     crossOrigin: '',
   });
-  const [balance, paymentVerified] = await Promise.all([getTokenBalance(), hasRecentPayment()]);
+  const { payment_id: paymentId, status } = await searchParams;
+  if (typeof paymentId !== 'string' || !/^pay_[A-Za-z0-9_-]{1,128}$/.test(paymentId)) {
+    return <PublicPricingView balance={await getTokenBalance()} />;
+  }
 
-  return <PublicPricingView balance={balance} paymentVerified={paymentVerified} />;
+  const userId = await getCurrentUserId();
+  if (!userId) return <PublicPricingView balance={0} />;
+
+  // Read the balance and signed webhook outcome from the same snapshot.
+  // Redirect parameters can never confirm a payment or grant tokens.
+  const { rows } = await db.execute({
+    sql: `SELECT b.balance, p.status FROM token_balances b
+          LEFT JOIN payments p ON p.user_id = b.user_id AND p.id = ?
+          WHERE b.user_id = ?`,
+    args: [paymentId, userId],
+  });
+  const balance = Number(rows[0]?.balance ?? 0);
+  const settled = rows[0]?.status;
+  if (settled === 'completed' || settled === 'refunded') {
+    return <PublicPricingView balance={balance} payment={{ state: settled }} />;
+  }
+  const state = status === 'failed' || status === 'cancelled' ? 'unconfirmed' : 'pending';
+  return <PublicPricingView balance={balance} payment={{ state, paymentId }} />;
 }

@@ -16,10 +16,12 @@ const FAQ = [
 
 export function PublicPricingView({
   balance,
-  paymentVerified,
+  payment,
 }: {
   balance: number;
-  paymentVerified: boolean;
+  payment?:
+    | { state: 'completed' | 'refunded' }
+    | { state: 'pending' | 'unconfirmed'; paymentId: string };
 }) {
   'use no memo';
   return (
@@ -31,12 +33,38 @@ export function PublicPricingView({
           cover letter.
         </p>
         <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
-          <span className="text-[var(--accent)] font-black text-xl">{balance}</span>
+          <span className="text-foreground font-black text-xl">{balance}</span>
           <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
         </div>
       </div>
 
-      <PricingCards paymentVerified={paymentVerified} />
+      {payment?.state === 'refunded' && (
+        <p role="status" className="mb-8 text-center text-sm text-foreground">
+          This payment was refunded.
+        </p>
+      )}
+      {payment && 'paymentId' in payment && (
+        <div
+          role="status"
+          className="mb-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-center text-sm text-foreground"
+        >
+          <p className="font-semibold">
+            {payment.state === 'pending'
+              ? 'Waiting for payment confirmation'
+              : 'Payment not confirmed'}
+          </p>
+          <p className="mt-1">
+            If you were charged, check again in a minute before buying another pack.
+          </p>
+          <a
+            className="mt-1 inline-flex min-h-[44px] items-center px-3 font-semibold text-foreground underline underline-offset-4"
+            href={`/pricing?payment_id=${encodeURIComponent(payment.paymentId)}${payment.state === 'unconfirmed' ? '&status=failed' : ''}`}
+          >
+            Check again
+          </a>
+        </div>
+      )}
+      <PricingCards paymentVerified={payment?.state === 'completed'} />
 
       {/* FAQ */}
       <div className="mt-20 space-y-4 max-w-2xl mx-auto">

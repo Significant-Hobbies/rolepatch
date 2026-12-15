@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PublicPricingView } from '@/components/public-pricing-view';
 import { PricingCards } from '@/components/pricing-cards';
 
 const mockUseAuth = vi.fn(() => ({ isGuest: false }));
@@ -86,4 +87,23 @@ describe('PricingCards', () => {
       callbackURL: '/pricing',
     });
   });
+});
+
+it('lets buyers recheck only the pending transaction and removes stale notices when it settles', () => {
+  const { rerender } = render(
+    <PublicPricingView balance={3} payment={{ state: 'pending', paymentId: 'pay_next' }} />
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('Waiting for payment confirmation');
+  expect(screen.getByRole('link', { name: 'Check again' })).toHaveAttribute(
+    'href',
+    '/pricing?payment_id=pay_next'
+  );
+  expect(screen.queryByText(/Payment successful/)).toBeNull();
+  rerender(<PublicPricingView balance={13} payment={{ state: 'completed' }} />);
+  expect(screen.queryByRole('link', { name: 'Check again' })).toBeNull();
+  expect(screen.getByText(/Payment successful/)).toBeDefined();
+  rerender(<PublicPricingView balance={3} payment={{ state: 'refunded' }} />);
+  expect(screen.queryByText(/Payment successful/)).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('This payment was refunded.');
+  expect(mockFetch).not.toHaveBeenCalled();
 });

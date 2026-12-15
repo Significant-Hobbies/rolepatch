@@ -32,7 +32,7 @@ export function PricingCardsView(view: ReturnType<typeof usePricingCardsSourceSt
     <div>
       {view.paymentVerified && (
         <div className="mb-8 p-4 rounded-xl border border-green-500/30 bg-[var(--accent)]/10 text-center">
-          <p className="text-[var(--accent)] font-medium text-sm">
+          <p role="status" className="text-foreground font-medium text-sm">
             Payment successful! Your tokens have been added to your account.
           </p>
         </div>

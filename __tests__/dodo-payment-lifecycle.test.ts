@@ -5,6 +5,8 @@ import { Webhook } from 'standardwebhooks';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { POST } from '@/app/api/webhook/dodo-payments/route';
+import PricingPage from '@/app/pricing/page';
+import { getCurrentUserId } from '@/lib/auth-utils';
 import { db } from '@/lib/db';
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
@@ -12,6 +14,8 @@ const signingKey = Buffer.from('local-dodo-test-fixture').toString('base64');
 let sql: InstanceType<typeof DatabaseSync>;
 const headers = vi.hoisted(() => vi.fn());
 
+vi.mock('@/lib/auth-utils', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/components/public-pricing-view', () => ({ PublicPricingView: () => null }));
 vi.mock('next/headers', () => ({ headers }));
 vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(), batch: vi.fn() } }));
 
@@ -267,3 +271,41 @@ it.each([undefined, 'production'])(
     expect(balance()).toBe(27);
   }
 );
+
+it('confirms only the signed-in buyer’s exact settled payment, even across delayed returns', async () => {
+  async function pricing(params: Record<string, string | string[]>) {
+    return (await PricingPage({ searchParams: Promise.resolve(params) })).props;
+  }
+  vi.mocked(getCurrentUserId).mockResolvedValue('buyer');
+  await deliver('payment.succeeded');
+  const query = { payment_id: 'pay_next', status: 'succeeded' };
+  vi.mocked(db.execute).mockClear();
+  expect(await pricing(query)).toMatchObject({
+    balance: 27,
+    payment: { state: 'pending', paymentId: 'pay_next' },
+  });
+  expect(db.execute).toHaveBeenCalledTimes(1);
+  await deliver('payment.succeeded', { payment_id: 'pay_next' });
+  sql.exec('UPDATE payments SET created_at = unixepoch() - 600');
+  expect(await pricing(query)).toMatchObject({ balance: 37, payment: { state: 'completed' } });
+  expect((await pricing({ success: 'true' })).payment).toBeUndefined();
+  expect((await pricing({ payment_id: ['pay_next', 'pay_other'] })).payment).toBeUndefined();
+  vi.mocked(getCurrentUserId).mockResolvedValue('other');
+  sql.exec("INSERT INTO users (id, email) VALUES ('other', 'other@example.com')");
+  sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('other', 3)");
+  expect(await pricing(query)).toEqual({
+    balance: 3,
+    payment: { state: 'pending', paymentId: 'pay_next' },
+  });
+  expect(await pricing({ payment_id: 'pay_unknown', status: 'failed' })).toEqual({
+    balance: 3,
+    payment: { state: 'unconfirmed', paymentId: 'pay_unknown' },
+  });
+  vi.mocked(getCurrentUserId).mockResolvedValue(null);
+  vi.mocked(db.execute).mockClear();
+  expect(await pricing(query)).toEqual({ balance: 0 });
+  expect(db.execute).not.toHaveBeenCalled();
+  vi.mocked(getCurrentUserId).mockResolvedValue('buyer');
+  await deliver('refund.succeeded', { payment_id: 'pay_next' });
+  expect(await pricing(query)).toMatchObject({ balance: 27, payment: { state: 'refunded' } });
+});
