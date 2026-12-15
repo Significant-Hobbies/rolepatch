@@ -160,3 +160,11 @@ it('blocks same-tick and post-resolution OAuth starts until the browser returns 
   });
   expect(result.current.signingIn).toBe(false);
 });
+
+it('shows the pending check without inventing a balance before account sync', () => {
+  render(
+    <PublicPricingView balance={null} payment={{ state: 'pending', paymentId: 'pay_next' }} />
+  );
+  expect(screen.queryByText('tokens remaining')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Check again' })).toBeInTheDocument();
+});

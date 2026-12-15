@@ -290,6 +290,11 @@ it('confirms only the signed-in buyer’s exact settled payment, even across del
   expect(await pricing(query)).toMatchObject({ balance: 37, payment: { state: 'completed' } });
   expect((await pricing({ success: 'true' })).payment).toBeUndefined();
   expect((await pricing({ payment_id: ['pay_next', 'pay_other'] })).payment).toBeUndefined();
+  vi.mocked(getCurrentUserId).mockResolvedValue('not-synced');
+  expect(await pricing(query)).toEqual({
+    balance: null,
+    payment: { state: 'pending', paymentId: 'pay_next' },
+  });
   vi.mocked(getCurrentUserId).mockResolvedValue('other');
   sql.exec("INSERT INTO users (id, email) VALUES ('other', 'other@example.com')");
   sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('other', 3)");

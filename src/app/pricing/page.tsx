@@ -45,7 +45,7 @@ export default async function PricingPage({
           WHERE b.user_id = ?`,
     args: [paymentId, userId],
   });
-  const balance = Number(rows[0]?.balance ?? 0);
+  const balance = rows[0]?.balance == null ? null : Number(rows[0].balance);
   const settled = rows[0]?.status;
   if (settled === 'completed' || settled === 'refunded') {
     return <PublicPricingView balance={balance} payment={{ state: settled }} />;

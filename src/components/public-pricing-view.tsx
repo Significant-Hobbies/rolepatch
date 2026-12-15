@@ -18,7 +18,7 @@ export function PublicPricingView({
   balance,
   payment,
 }: {
-  balance: number;
+  balance: number | null;
   payment?:
     | { state: 'completed' | 'refunded' }
     | { state: 'pending' | 'unconfirmed'; paymentId: string }
@@ -33,7 +33,7 @@ export function PublicPricingView({
           Each token lets you tailor a resume, score job fit, generate interview stories, or write a
           cover letter.
         </p>
-        {payment?.state !== 'sign-in' && (
+        {balance !== null && payment?.state !== 'sign-in' && (
           <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
             <span className="text-foreground font-black text-xl">{balance}</span>
             <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
