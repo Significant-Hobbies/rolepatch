@@ -19,7 +19,7 @@ type Payment =
   | { state: 'pending' | 'unconfirmed'; paymentId: string }
   | { state: 'sign-in'; paymentId: string; unconfirmed?: boolean };
 
-function PaymentStatus({ payment }: { payment?: Payment }) {
+export function PaymentStatus({ payment }: { payment?: Payment }) {
   return (
     <>
       {' '}

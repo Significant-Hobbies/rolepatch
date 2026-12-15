@@ -35,7 +35,7 @@ import {
 } from '@/components/proof-project-overview';
 import { ProofPacketPreviewView, ProofMetric } from '@/components/proof-packet-preview-view';
 import { TrueHireProofPreviewView } from '@/components/truehire-proof-preview-view';
-import { PublicPricingView } from '@/components/public-pricing-view';
+import { PaymentStatus, PublicPricingView } from '@/components/public-pricing-view';
 import { PricingCards } from '@/components/pricing-cards';
 import { PricingCardsView } from '@/components/pricing-cards-view';
 import { blogPostBySlug } from '@/lib/blog-posts';
@@ -171,6 +171,7 @@ const components = [
   ProofPacketPreviewView,
   ProofMetric,
   TrueHireProofPreviewView,
+  PaymentStatus,
   PublicPricingView,
   PricingCardsView,
 ];
