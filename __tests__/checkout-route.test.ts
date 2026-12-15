@@ -4,6 +4,7 @@ import type * as CheckoutRoute from '@/app/api/checkout/route';
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
+  batch: vi.fn(),
   checkoutCreate: vi.fn(),
   dodoConstructor: vi.fn(),
 }));
@@ -19,6 +20,8 @@ vi.mock('@/lib/auth', () => ({
     },
   }),
 }));
+
+vi.mock('@/lib/db', () => ({ db: { batch: mocks.batch } }));
 
 vi.mock('dodopayments', () => ({
   default: vi.fn(function DodoPayments(options: unknown) {
@@ -58,6 +61,7 @@ beforeEach(() => {
   vi.stubEnv('DODO_PRODUCT_PRO', 'prod_pro');
   vi.stubEnv('DODO_PRODUCT_BULK', 'prod_bulk');
   mocks.getSession.mockReset();
+  mocks.batch.mockReset().mockResolvedValue([{}, {}, { rows: [{ ready: 1 }] }]);
   mocks.checkoutCreate.mockReset();
   mocks.checkoutCreate.mockResolvedValue({ checkout_url: 'https://checkout.example/session_1' });
   mocks.dodoConstructor.mockReset();
@@ -131,6 +135,9 @@ describe('POST /api/checkout', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ checkout_url: 'https://checkout.example/session_1' });
+    expect(mocks.batch).toHaveBeenCalledOnce();
+    expect(mocks.batch.mock.calls[0][0]).toHaveLength(3);
+    expect(mocks.batch).toHaveBeenCalledBefore(mocks.checkoutCreate);
     expect(mocks.dodoConstructor).toHaveBeenCalledWith({
       bearerToken: 'dodo_test_key',
       environment: 'test_mode',
@@ -155,6 +162,7 @@ describe('POST /api/checkout', () => {
       const res = await POST(makeReq({ packId: 'starter' }));
 
       expect(res.status).toBe(503);
+      expect(mocks.batch).not.toHaveBeenCalled();
       expect(await res.json()).toEqual({
         error: 'Checkout is not configured yet. Please try again later.',
         detail: { reason: 'not_configured', retryable: false },

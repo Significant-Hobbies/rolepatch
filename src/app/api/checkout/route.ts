@@ -4,9 +4,10 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { getAuth } from '@/lib/auth';
+import { db } from '@/lib/db';
 import { getDodoMode, getProductId } from '@/lib/token-config';
 
-type CheckoutErrorReason = 'not_configured' | 'provider_unavailable';
+type CheckoutErrorReason = 'not_configured' | 'account_unavailable' | 'provider_unavailable';
 
 class CheckoutServiceError extends Error {
   reason: CheckoutErrorReason;
@@ -47,7 +48,7 @@ function checkoutErrorResponse(error: unknown) {
         error: error.message,
         detail: { reason: error.reason, retryable: error.retryable },
       },
-      { status: error.reason === 'not_configured' ? 503 : 502 }
+      { status: error.reason === 'provider_unavailable' ? 502 : 503 }
     );
   }
 
@@ -57,6 +58,38 @@ function checkoutErrorResponse(error: unknown) {
       detail: { reason: 'provider_unavailable', retryable: true },
     },
     { status: 502 }
+  );
+}
+
+// A valid Better Auth session can precede the app's lazy account sync.
+// Do not transfer an old account by email or reset a spent balance.
+async function prepareBuyer(id: string, email: string) {
+  try {
+    const [, , result] = await db.batch([
+      {
+        sql: 'INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT DO NOTHING',
+        args: [id, email],
+      },
+      {
+        sql: `INSERT INTO token_balances (user_id)
+              SELECT id FROM users WHERE id = ? AND email = ?
+              ON CONFLICT(user_id) DO NOTHING`,
+        args: [id, email],
+      },
+      {
+        sql: `SELECT 1 AS ready FROM users u JOIN token_balances b ON b.user_id = u.id
+              WHERE u.id = ? AND u.email = ?`,
+        args: [id, email],
+      },
+    ]);
+    if (result.rows[0]?.ready === 1) return;
+  } catch {
+    // D1 rolls back the entire batch on failure. Never open checkout on uncertainty.
+  }
+  throw new CheckoutServiceError(
+    'account_unavailable',
+    'We could not prepare your token balance. Please try again later.',
+    true
   );
 }
 
@@ -97,6 +130,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { client, environment } = getClient();
+    await prepareBuyer(userId, email);
     const checkoutSession = await client.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer: { email, name: name ?? '' },
