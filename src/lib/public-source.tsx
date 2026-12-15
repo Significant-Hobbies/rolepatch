@@ -69,6 +69,9 @@ const toolNodes: Record<string, () => ReactNode> = {
   ),
   '/tools/keywords': () => (
     <KeywordsToolPageView
+      isEmpty
+      isSample={false}
+      toggleSample={noop}
       resumeText=""
       jdText=""
       result={null}
