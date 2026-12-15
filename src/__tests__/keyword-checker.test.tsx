@@ -69,3 +69,71 @@ describe('public keyword coverage', () => {
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
   });
 });
+
+describe('revising a resume for one job', () => {
+  function analyze() {
+    render(<KeywordsToolPage />);
+    const resume = screen.getByLabelText('Your Resume');
+    const job = screen.getByLabelText('Job Description');
+    fireEvent.change(resume, { target: { value: 'Built Python reports' } });
+    fireEvent.change(job, { target: { value: 'Python SQL Docker' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    return { resume, job };
+  }
+
+  it('keeps the original counts through edits, including a lower result, then clears both fields', () => {
+    const { resume, job } = analyze();
+    const first = calculateATSScore('Built Python reports', 'Python SQL Docker');
+    fireEvent.click(screen.getByRole('button', { name: 'Revise my resume' }));
+    expect(resume).toHaveFocus();
+    for (const text of ['Built Python and SQL reports', 'Shipped reports']) {
+      fireEvent.change(resume, { target: { value: text } });
+      expect(screen.queryByText(/keywords matched/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Compare revision' }));
+      const revised = calculateATSScore(text, 'Python SQL Docker');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `Before: ${first.matchedKeywords.length} of ${first.totalKeywords}. Now: ${revised.matchedKeywords.length} of ${first.totalKeywords}.`
+      );
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Clear both fields' }));
+    expect(resume).toHaveFocus();
+    expect(resume).toHaveValue('');
+    expect(job).toHaveValue('');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+  });
+
+  it('invalidates comparison on any job edit and never compares the fictional sample', () => {
+    const { job } = analyze();
+    fireEvent.click(screen.getByRole('button', { name: 'Revise my resume' }));
+    fireEvent.change(job, { target: { value: 'New role in Rust' } });
+    expect(screen.queryByRole('button', { name: 'Compare revision' })).toBeNull();
+    expect(screen.queryByText(/Before:/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear both fields' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try a sample comparison' }));
+    expect(screen.queryByRole('button', { name: 'Revise my resume' })).toBeNull();
+  });
+
+  it('opens sign-in for Jobs separately with no input in its URL', () => {
+    analyze();
+    const link = screen.getByRole('link', { name: /Sign in to open Jobs/i });
+    expect(link).toHaveAttribute('href', '/sign-in?returnTo=%2Fjobs');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+});
+
+it.each(['ats-check', 'word-count'])('opens a blank keyword checker from %s', async (tool) => {
+  const { default: Entry } =
+    tool === 'ats-check'
+      ? await import('@/app/tools/ats-check/page')
+      : await import('@/app/tools/word-count/page');
+  render(<Entry />);
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: 'Synthetic input for this tool only' },
+  });
+  const link = screen.getByRole('link', { name: 'Compare your resume with a job description' });
+  expect(link).toHaveAttribute('href', '/tools/keywords');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+});

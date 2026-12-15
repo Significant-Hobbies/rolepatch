@@ -6,7 +6,7 @@ import type { useKeywordsToolPageSourceState } from './page-state';
 
 function scoreColor(score: number) {
   'use no memo';
-  if (score > 70) return { stroke: 'var(--accent)', text: 'text-[var(--accent)]' };
+  if (score > 70) return { stroke: '#34d399', text: 'text-emerald-400' };
   if (score >= 40) return { stroke: '#f59e0b', text: 'text-amber-400' };
   return { stroke: '#ef4444', text: 'text-red-400' };
 }
@@ -36,8 +36,8 @@ function ScoreCircle({ score }: { score: number }) {
         />
       </svg>
       <div className="flex flex-col items-center">
-        <span className={`text-4xl font-black ${color.text}`}>{score}%</span>
-        <span className="text-[10px] font-bold text-[var(--muted-foreground)] uppercase tracking-widest">
+        <span className={`text-3xl font-black ${color.text}`}>{score}%</span>
+        <span className="max-w-[76px] text-center text-[10px] font-bold leading-3 text-[var(--muted-foreground)] uppercase tracking-wide">
           Keyword coverage
         </span>
       </div>
@@ -45,7 +45,9 @@ function ScoreCircle({ score }: { score: number }) {
   );
 }
 
-export function KeywordsToolPageView(view: ReturnType<typeof useKeywordsToolPageSourceState>) {
+type Checker = ReturnType<typeof useKeywordsToolPageSourceState>;
+
+export function KeywordsToolPageView(view: Checker) {
   'use no memo';
   return (
     <main className="max-w-6xl mx-auto px-6 py-16">
@@ -80,13 +82,18 @@ export function KeywordsToolPageView(view: ReturnType<typeof useKeywordsToolPage
           >
             Your Resume
           </Label>
+          {view.baseline && !view.result && (
+            <p id="revision-tip" role="status" className="text-sm text-foreground">
+              Before: {view.baseline.matched} of {view.baseline.total}. Revise one bullet to show
+              what you did and what changed. Keep the same job to compare.
+            </p>
+          )}
           <Textarea
             id="keyword-resume"
+            data-clarity-mask=""
             value={view.resumeText}
-            onChange={(e) => {
-              view.setResumeText(e.target.value);
-              view.setResult(null);
-            }}
+            onChange={(e) => view.setResumeText(e.target.value)}
+            aria-describedby={view.baseline && !view.result ? 'revision-tip' : undefined}
             placeholder="Paste your resume text here..."
             className="input-base min-h-[240px] resize-y font-mono text-sm"
           />
@@ -100,90 +107,31 @@ export function KeywordsToolPageView(view: ReturnType<typeof useKeywordsToolPage
           </Label>
           <Textarea
             id="keyword-job"
+            data-clarity-mask=""
             value={view.jdText}
-            onChange={(e) => {
-              view.setJdText(e.target.value);
-              view.setResult(null);
-            }}
+            onChange={(e) => view.setJdText(e.target.value)}
             placeholder="Paste the job description here..."
             className="input-base min-h-[240px] resize-y font-mono text-sm"
           />
         </div>
       </div>
 
-      <div className="flex justify-center mb-10">
+      <div className="flex flex-wrap items-center justify-center gap-3 mb-8">
         <Button
-          variant="ghost"
           onClick={view.handleAnalyze}
           disabled={!view.canAnalyze}
-          className="bg-[var(--accent)] hover:bg-[var(--accent)]/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold px-8 py-3 rounded-xl text-lg transition-colors"
+          className="min-h-[44px] px-6 rounded-xl font-semibold"
         >
-          Analyze
+          {view.baseline ? 'Compare revision' : 'Analyze'}
         </Button>
+        {!view.isEmpty && !view.isSample && (
+          <Button type="button" variant="ghost" onClick={view.clearFields}>
+            Clear both fields
+          </Button>
+        )}
       </div>
 
-      {view.result && (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden p-6 sm:p-8">
-          <div className="flex flex-col items-center mb-8">
-            {view.result.totalKeywords > 0 ? (
-              <ScoreCircle
-                score={Math.round(
-                  (view.result.matchedKeywords.length / view.result.totalKeywords) * 100
-                )}
-              />
-            ) : (
-              <p>No usable keywords found in this job description.</p>
-            )}
-            <p className="text-sm text-[var(--muted-foreground)] mt-4">
-              {view.result.matchedKeywords.length} of {view.result.totalKeywords} keywords matched
-            </p>
-            <p className="text-sm text-[var(--muted-foreground)] mt-2 max-w-xl text-center">
-              Matched terms divided by extracted terms. This uses literal text matches, including
-              substrings, and can miss synonyms or count partial words. It does not predict an
-              employer’s ATS decision, job fit, or interview chances. Add a missing term only if
-              your experience supports it.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {view.result.matchedKeywords.length > 0 && (
-              <div>
-                <p className="text-[10px] font-black text-[var(--accent)] uppercase tracking-widest mb-3">
-                  Matched keywords ({view.result.matchedKeywords.length})
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {view.result.matchedKeywords.map((kw) => (
-                    <span
-                      key={kw}
-                      className="px-2.5 py-1 text-xs font-medium rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/20"
-                    >
-                      {kw}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {view.result.missingKeywords.length > 0 && (
-              <div>
-                <p className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-3">
-                  Missing keywords ({view.result.missingKeywords.length})
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {view.result.missingKeywords.map((kw) => (
-                    <span
-                      key={kw}
-                      className="px-2.5 py-1 text-xs font-medium rounded-full bg-red-500/15 text-red-400 border border-red-500/20"
-                    >
-                      {kw}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {view.result && <CoverageResult {...view} result={view.result} />}
 
       <p className="mt-8 text-sm leading-6 text-[var(--muted-foreground)]">
         Keyword coverage is one part of a review. Follow the{' '}
@@ -193,19 +141,98 @@ export function KeywordsToolPageView(view: ReturnType<typeof useKeywordsToolPage
         to check structure, improve supported bullets and compare the final wording. Review the
         exported document&apos;s layout yourself before applying.
       </p>
-      <div className="mt-16 text-center">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 max-w-xl mx-auto">
-          <p className="text-[var(--muted-foreground)] mb-4">
-            Review suggested edits against your actual experience.
-          </p>
-          <Link
-            href="/dashboard"
-            className="inline-block bg-[var(--accent)] hover:bg-[var(--accent)]/90 text-white font-bold px-6 py-3 rounded-xl transition-colors"
-          >
-            Try RolePatch free &rarr;
-          </Link>
-        </div>
+
+      <div className="mt-10 text-center">
+        <a
+          href="/sign-in?returnTo=%2Fjobs"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block rounded-xl bg-foreground px-6 py-3 font-bold text-background"
+        >
+          Sign in to open Jobs <span aria-hidden="true">↗</span>
+        </a>
+        <p className="mt-3 text-sm text-[var(--muted-foreground)]">
+          Track applications in a new tab. Your text stays in this checker until you clear it or
+          leave this page.
+        </p>
       </div>
     </main>
+  );
+}
+
+function CoverageResult(view: Checker & { result: NonNullable<Checker['result']> }) {
+  'use no memo';
+  const { result } = view;
+  return (
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden p-6 sm:p-8">
+      <div className="flex flex-col items-center mb-8">
+        {result.totalKeywords > 0 ? (
+          <ScoreCircle
+            score={Math.round((result.matchedKeywords.length / result.totalKeywords) * 100)}
+          />
+        ) : (
+          <p>No usable keywords found in this job description.</p>
+        )}
+        {result.totalKeywords > 0 && (
+          <p
+            role={view.isSample ? undefined : 'status'}
+            className="mt-4 text-center font-semibold text-foreground"
+          >
+            {view.baseline
+              ? `Before: ${view.baseline.matched} of ${view.baseline.total}. Now: ${result.matchedKeywords.length} of ${result.totalKeywords}.`
+              : `${result.matchedKeywords.length} of ${result.totalKeywords} keywords matched`}
+          </p>
+        )}
+        {!view.isSample && result.totalKeywords > 0 && (
+          <Button type="button" className="mt-4 min-h-[44px]" onClick={view.revise}>
+            {view.baseline ? 'Revise again' : 'Revise my resume'}
+          </Button>
+        )}
+        <p className="text-sm text-[var(--muted-foreground)] mt-2 max-w-xl text-center">
+          Matched terms divided by extracted terms. This uses literal text matches, including
+          substrings, and can miss synonyms or count partial words. It does not predict an
+          employer’s ATS decision, job fit, or interview chances. Add a missing term only if your
+          experience supports it.
+        </p>
+      </div>
+
+      <div data-clarity-mask="" className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {result.matchedKeywords.length > 0 && (
+          <div>
+            <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-3">
+              Matched keywords ({result.matchedKeywords.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {result.matchedKeywords.map((kw) => (
+                <span
+                  key={kw}
+                  className="max-w-full break-words px-2.5 py-1 text-xs font-medium rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                >
+                  {kw}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {result.missingKeywords.length > 0 && (
+          <div>
+            <p className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-3">
+              Missing keywords ({result.missingKeywords.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {result.missingKeywords.map((kw) => (
+                <span
+                  key={kw}
+                  className="max-w-full break-words px-2.5 py-1 text-xs font-medium rounded-full bg-red-500/15 text-red-400 border border-red-500/20"
+                >
+                  {kw}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

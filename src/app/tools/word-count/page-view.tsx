@@ -58,6 +58,17 @@ export function WordCountPageView(view: ReturnType<typeof useWordCountPageSource
           />
         </section>
       )}
+      <p className="mt-8 text-sm leading-6 text-[var(--muted-foreground)]">
+        <a
+          href="/tools/keywords"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-foreground underline underline-offset-2"
+        >
+          Compare your resume with a job description
+        </a>{' '}
+        in a new tab. Paste both texts there to check keyword coverage.
+      </p>
     </main>
   );
 }
