@@ -150,7 +150,9 @@ it('cannot open checkout when the same email belongs to a different app ID', asy
   const user = await login('conflict');
   await db.execute({ sql: "INSERT INTO users(id,email) VALUES('prior',?)", args: [user.email] });
   await db.execute("INSERT INTO token_balances(user_id,balance) VALUES('prior',19)");
-  expect((await buy()).status).toBe(503);
+  const response = await buy();
+  expect(response.status).toBe(409);
+  expect((await response.json()).detail).toEqual({ reason: 'account_mismatch', retryable: false });
   expect(create).not.toHaveBeenCalled();
   expect(await balance(user.id)).toBeUndefined();
   expect(await balance('prior')).toBe(19);
@@ -172,7 +174,9 @@ it('rejects a stale app email for the same authenticated ID', async () => {
     sql: "INSERT INTO users(id,email) VALUES(?,'old@example.com')",
     args: [user.id],
   });
-  expect((await buy()).status).toBe(503);
+  const response = await buy();
+  expect(response.status).toBe(409);
+  expect((await response.json()).detail).toEqual({ reason: 'account_mismatch', retryable: false });
   expect(create).not.toHaveBeenCalled();
   expect(await balance(user.id)).toBeUndefined();
 });

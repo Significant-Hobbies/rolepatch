@@ -7,7 +7,14 @@ import { getAuth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getDodoMode, getProductId } from '@/lib/token-config';
 
-type CheckoutErrorReason = 'not_configured' | 'account_unavailable' | 'provider_unavailable';
+const checkoutStatus = {
+  not_configured: 503,
+  account_unavailable: 503,
+  account_mismatch: 409,
+  provider_unavailable: 502,
+} as const;
+
+type CheckoutErrorReason = keyof typeof checkoutStatus;
 
 class CheckoutServiceError extends Error {
   reason: CheckoutErrorReason;
@@ -48,7 +55,7 @@ function checkoutErrorResponse(error: unknown) {
         error: error.message,
         detail: { reason: error.reason, retryable: error.retryable },
       },
-      { status: error.reason === 'provider_unavailable' ? 502 : 503 }
+      { status: checkoutStatus[error.reason] }
     );
   }
 
@@ -84,12 +91,18 @@ async function prepareBuyer(id: string, email: string) {
     ]);
     if (result.rows[0]?.ready === 1) return;
   } catch {
-    // D1 rolls back the entire batch on failure. Never open checkout on uncertainty.
+    // Never log raw database failures, which can contain account details.
+    console.error('[checkout] token balance preparation failed');
+    throw new CheckoutServiceError(
+      'account_unavailable',
+      'We could not prepare your token balance. Please try again later.',
+      true
+    );
   }
   throw new CheckoutServiceError(
-    'account_unavailable',
-    'We could not prepare your token balance. Please try again later.',
-    true
+    'account_mismatch',
+    'We could not match your token balance to this account. Contact support before buying tokens.',
+    false
   );
 }
 

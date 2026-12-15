@@ -171,6 +171,37 @@ describe('POST /api/checkout', () => {
     }
   );
 
+  it('fails closed when balance preparation fails and keeps database details private', async () => {
+    mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+    mocks.batch.mockRejectedValue(new Error('private account information'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { POST } = await import('@/app/api/checkout/route');
+      const response = await POST(makeReq({ packId: 'starter' }));
+      expect(response.status).toBe(503);
+      const body = await response.json();
+      expect(body.detail).toEqual({ reason: 'account_unavailable', retryable: true });
+      expect(JSON.stringify(body)).not.toContain('private account information');
+      expect(log.mock.calls).toEqual([['[checkout] token balance preparation failed']]);
+      expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('rejects a missing exact ledger match without advising a retry', async () => {
+    mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+    mocks.batch.mockResolvedValue([{}, {}, { rows: [] }]);
+    const { POST } = await import('@/app/api/checkout/route');
+    const response = await POST(makeReq({ packId: 'starter' }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).detail).toEqual({
+      reason: 'account_mismatch',
+      retryable: false,
+    });
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+  });
+
   it('does not start checkout for an ambiguous product mapping', async () => {
     vi.stubEnv('DODO_PRODUCT_PRO', 'prod_starter');
     mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
