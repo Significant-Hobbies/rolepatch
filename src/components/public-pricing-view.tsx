@@ -21,7 +21,7 @@ export function PublicPricingView({
   balance: number;
   payment?:
     | { state: 'completed' | 'refunded' }
-    | { state: 'pending' | 'unconfirmed'; paymentId: string };
+    | { state: 'pending' | 'unconfirmed' | 'sign-in'; paymentId: string };
 }) {
   'use no memo';
   return (
@@ -32,10 +32,12 @@ export function PublicPricingView({
           Each token lets you tailor a resume, score job fit, generate interview stories, or write a
           cover letter.
         </p>
-        <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
-          <span className="text-foreground font-black text-xl">{balance}</span>
-          <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
-        </div>
+        {payment?.state !== 'sign-in' && (
+          <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
+            <span className="text-foreground font-black text-xl">{balance}</span>
+            <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
+          </div>
+        )}
       </div>
 
       {payment?.state === 'refunded' && (
@@ -43,7 +45,7 @@ export function PublicPricingView({
           This payment was refunded.
         </p>
       )}
-      {payment && 'paymentId' in payment && (
+      {payment && 'paymentId' in payment && payment.state !== 'sign-in' && (
         <div
           role="status"
           className="mb-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-center text-sm text-foreground"
@@ -64,7 +66,10 @@ export function PublicPricingView({
           </a>
         </div>
       )}
-      <PricingCards paymentVerified={payment?.state === 'completed'} />
+      <PricingCards
+        paymentVerified={payment?.state === 'completed'}
+        resumePaymentId={payment?.state === 'sign-in' ? payment.paymentId : undefined}
+      />
 
       {/* FAQ */}
       <div className="mt-20 space-y-4 max-w-2xl mx-auto">

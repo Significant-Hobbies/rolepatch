@@ -33,7 +33,7 @@ export default async function PricingPage({
   }
 
   const userId = await getCurrentUserId();
-  if (!userId) return <PublicPricingView balance={0} />;
+  if (!userId) return <PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId }} />;
 
   // Read the balance and signed webhook outcome from the same snapshot.
   // Redirect parameters can never confirm a payment or grant tokens.

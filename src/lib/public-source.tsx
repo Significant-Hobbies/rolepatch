@@ -109,6 +109,7 @@ const toolNodes: Record<string, () => ReactNode> = {
 const pricing = () => (
   <PricingCardsView
     paymentVerified={false}
+    resumingPayment={false}
     isGuest
     error={null}
     loadingPack={null}

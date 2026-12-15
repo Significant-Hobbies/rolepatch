@@ -107,3 +107,19 @@ it('lets buyers recheck only the pending transaction and removes stale notices w
   expect(screen.getByRole('status')).toHaveTextContent('This payment was refunded.');
   expect(mockFetch).not.toHaveBeenCalled();
 });
+
+it('resumes the exact payment after sign-in without showing a false zero balance or another purchase', async () => {
+  const user = userEvent.setup();
+  mockUseAuth.mockReturnValue({ isGuest: true });
+  mockSignInSocial.mockResolvedValueOnce({ error: { message: 'Could not connect' } });
+  render(<PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId: 'pay_next' }} />);
+  expect(screen.queryByText(/tokens remaining/)).toBeNull();
+  expect(screen.queryByText(/Sign in to purchase/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Sign in to check payment' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Try again.');
+  expect(mockSignInSocial).toHaveBeenCalledWith({
+    provider: 'google',
+    callbackURL: '/pricing?payment_id=pay_next',
+  });
+  expect(mockFetch).not.toHaveBeenCalled();
+});

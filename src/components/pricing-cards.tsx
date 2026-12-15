@@ -8,7 +8,13 @@ import { useAuth } from '@/components/auth-provider';
 import { authClient } from '@/lib/auth-client';
 import { captureAuthFailure } from '@/lib/foundry-monitoring';
 
-export function usePricingCardsSourceState({ paymentVerified }: { paymentVerified: boolean }) {
+export function usePricingCardsSourceState({
+  paymentVerified,
+  resumePaymentId,
+}: {
+  paymentVerified: boolean;
+  resumePaymentId?: string;
+}) {
   const { isGuest } = useAuth();
   const [loadingPack, setLoadingPack] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,10 +41,17 @@ export function usePricingCardsSourceState({ paymentVerified }: { paymentVerifie
   }
 
   function handleGuestSignIn() {
+    setError(null);
     authClient.signIn
-      .social({ provider: 'google', callbackURL: '/pricing' })
+      .social({
+        provider: 'google',
+        callbackURL: resumePaymentId
+          ? `/pricing?payment_id=${encodeURIComponent(resumePaymentId)}`
+          : '/pricing',
+      })
       .then((result) => {
         if (result?.error) {
+          setError('Sign-in failed. Try again.');
           captureAuthFailure({
             projectSlug: 'resume-tailor',
             provider: 'google',
@@ -49,6 +62,7 @@ export function usePricingCardsSourceState({ paymentVerified }: { paymentVerifie
         }
       })
       .catch((error: unknown) => {
+        setError('Sign-in failed. Try again.');
         captureAuthFailure({
           projectSlug: 'resume-tailor',
           provider: 'google',
@@ -59,7 +73,15 @@ export function usePricingCardsSourceState({ paymentVerified }: { paymentVerifie
       });
   }
 
-  return { paymentVerified, error, isGuest, handleGuestSignIn, handleBuy, loadingPack };
+  return {
+    paymentVerified,
+    resumingPayment: Boolean(resumePaymentId),
+    error,
+    isGuest,
+    handleGuestSignIn,
+    handleBuy,
+    loadingPack,
+  };
 }
 
 export function PricingCards(props: Parameters<typeof usePricingCardsSourceState>[0]) {
