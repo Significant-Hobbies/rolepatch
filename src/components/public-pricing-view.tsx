@@ -14,33 +14,15 @@ const FAQ = [
   },
 ];
 
-export function PublicPricingView({
-  balance,
-  payment,
-}: {
-  balance: number | null;
-  payment?:
-    | { state: 'completed' | 'refunded' }
-    | { state: 'pending' | 'unconfirmed'; paymentId: string }
-    | { state: 'sign-in'; paymentId: string; unconfirmed?: boolean };
-}) {
-  'use no memo';
-  return (
-    <main className="performance-page max-w-4xl mx-auto px-6 py-16">
-      <div className="text-center mb-12">
-        <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground">Get Tokens</h1>
-        <p className="text-[var(--muted-foreground)] mt-3">
-          Each token lets you tailor a resume, score job fit, generate interview stories, or write a
-          cover letter.
-        </p>
-        {balance !== null && payment?.state !== 'sign-in' && (
-          <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
-            <span className="text-foreground font-black text-xl">{balance}</span>
-            <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
-          </div>
-        )}
-      </div>
+type Payment =
+  | { state: 'completed' | 'refunded' }
+  | { state: 'pending' | 'unconfirmed'; paymentId: string }
+  | { state: 'sign-in'; paymentId: string; unconfirmed?: boolean };
 
+function PaymentStatus({ payment }: { payment?: Payment }) {
+  return (
+    <>
+      {' '}
       {payment?.state === 'refunded' && (
         <p role="status" className="mb-8 text-center text-sm text-foreground">
           This payment was refunded.
@@ -67,6 +49,35 @@ export function PublicPricingView({
           </a>
         </div>
       )}
+    </>
+  );
+}
+
+export function PublicPricingView({
+  balance,
+  payment,
+}: {
+  balance: number | null;
+  payment?: Payment;
+}) {
+  'use no memo';
+  return (
+    <main className="performance-page max-w-4xl mx-auto px-6 py-16">
+      <div className="text-center mb-12">
+        <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground">Get Tokens</h1>
+        <p className="text-[var(--muted-foreground)] mt-3">
+          Each token lets you tailor a resume, score job fit, generate interview stories, or write a
+          cover letter.
+        </p>
+        {balance !== null && payment?.state !== 'sign-in' && (
+          <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
+            <span className="text-foreground font-black text-xl">{balance}</span>
+            <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
+          </div>
+        )}
+      </div>
+
+      <PaymentStatus payment={payment} />
       <PricingCards
         paymentVerified={payment?.state === 'completed'}
         resumeUnconfirmed={payment?.state === 'sign-in' && payment.unconfirmed}

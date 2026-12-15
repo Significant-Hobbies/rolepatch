@@ -106,6 +106,12 @@ async function prepareBuyer(id: string, email: string) {
   );
 }
 
+function selectedPack(body: unknown) {
+  return typeof body === 'object' && body !== null && 'packId' in body
+    ? (body as { packId?: unknown }).packId
+    : undefined;
+}
+
 export async function POST(request: NextRequest) {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session?.user?.id || !session.user.email) {
@@ -118,10 +124,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
-  const packId =
-    typeof body === 'object' && body !== null && 'packId' in body
-      ? (body as { packId?: unknown }).packId
-      : undefined;
+  const packId = selectedPack(body);
   if (typeof packId !== 'string' || !isTokenPack(packId)) {
     return NextResponse.json({ error: 'Invalid pack' }, { status: 400 });
   }
