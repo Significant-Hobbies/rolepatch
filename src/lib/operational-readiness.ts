@@ -1,5 +1,7 @@
 import { DEFAULT_EMAIL_FROM, isEmailConfigured } from '@/lib/email';
 
+import { getDodoMode, getProductId } from '@/lib/token-config';
+
 export type OperationalReadinessStatus = 'ready' | 'needs_setup' | 'code_ready';
 
 interface OperationalReadinessItem {
@@ -141,17 +143,14 @@ export async function getOperationalReadiness(
   });
   const knowledgebaseReady =
     configured(env, 'RAG_SERVICE_KEY') && configured(env, 'ROLEPATCH_RAG_INDEX_ID');
-  const dodoCheckoutReady =
-    configured(env, 'DODO_PAYMENTS_API_KEY') &&
-    configured(env, 'DODO_PAYMENTS_RETURN_URL') &&
-    configured(env, 'DODO_PRODUCT_STARTER') &&
-    configured(env, 'DODO_PRODUCT_PRO') &&
-    configured(env, 'DODO_PRODUCT_BULK');
   const dodoWebhookReady =
     configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY') &&
-    configured(env, 'DODO_PRODUCT_STARTER') &&
-    configured(env, 'DODO_PRODUCT_PRO') &&
-    configured(env, 'DODO_PRODUCT_BULK');
+    getDodoMode(env.DODO_PAYMENTS_ENVIRONMENT) !== null &&
+    ['starter', 'pro', 'bulk'].every((pack) => getProductId(pack, env) !== null);
+  const dodoCheckoutReady =
+    dodoWebhookReady &&
+    configured(env, 'DODO_PAYMENTS_API_KEY') &&
+    configured(env, 'DODO_PAYMENTS_RETURN_URL');
 
   return {
     generatedAt: input.now ?? Date.now(),
@@ -223,11 +222,11 @@ export async function getOperationalReadiness(
         label: 'Payment checkout',
         status: dodoCheckoutReady ? 'ready' : 'needs_setup',
         detail: dodoCheckoutReady
-          ? 'Dodo checkout API, return URL, and token product IDs are configured.'
-          : 'Dodo checkout needs an API key, return URL, and starter/pro/bulk product IDs.',
+          ? 'Dodo checkout API, webhook verification, return URL, and token product IDs are configured.'
+          : 'Dodo checkout needs a test or live mode, API key, webhook verification, return URL, and unique pack IDs.',
         nextStep: dodoCheckoutReady
           ? undefined
-          : 'Configure DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
+          : 'Configure DODO_PAYMENTS_ENVIRONMENT, DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
       },
       {
         id: 'payment-webhook',
@@ -235,10 +234,10 @@ export async function getOperationalReadiness(
         status: dodoWebhookReady ? 'ready' : 'needs_setup',
         detail: dodoWebhookReady
           ? 'Dodo webhook verification and token product mapping are configured.'
-          : 'Dodo webhook verification needs the webhook secret and token product IDs.',
+          : 'Dodo webhook verification needs a test or live mode, signing secret, and unique pack IDs.',
         nextStep: dodoWebhookReady
           ? undefined
-          : 'Configure DODO_PAYMENTS_WEBHOOK_KEY and all DODO_PRODUCT_* IDs before accepting live payments.',
+          : 'Configure DODO_PAYMENTS_ENVIRONMENT, DODO_PAYMENTS_WEBHOOK_KEY and all DODO_PRODUCT_* IDs before accepting live payments.',
       },
       {
         id: 'worker-hooks',

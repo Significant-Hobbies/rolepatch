@@ -35,7 +35,7 @@ import {
 } from '@/components/proof-project-overview';
 import { ProofPacketPreviewView, ProofMetric } from '@/components/proof-packet-preview-view';
 import { TrueHireProofPreviewView } from '@/components/truehire-proof-preview-view';
-import { PublicPricingView } from '@/components/public-pricing-view';
+import { PaymentStatus, PublicPricingView } from '@/components/public-pricing-view';
 import { PricingCards } from '@/components/pricing-cards';
 import { PricingCardsView } from '@/components/pricing-cards-view';
 import { blogPostBySlug } from '@/lib/blog-posts';
@@ -114,10 +114,12 @@ const toolNodes: Record<string, () => ReactNode> = {
 const pricing = () => (
   <PricingCardsView
     paymentVerified={false}
+    resumingPayment={false}
+    signingIn={false}
     isGuest
     error={null}
     loadingPack={null}
-    handleGuestSignIn={noop}
+    handleGuestSignIn={asyncNoop}
     handleBuy={asyncNoop}
   />
 );
@@ -174,6 +176,7 @@ const components = [
   ProofPacketPreviewView,
   ProofMetric,
   TrueHireProofPreviewView,
+  PaymentStatus,
   PublicPricingView,
   PricingCardsView,
 ];
@@ -220,7 +223,7 @@ export function publicSourceMarkdown(path: string): string | null {
           '/tools': <ToolsPage />,
           '/blog': <BlogPage />,
           '/proof': proof(),
-          '/pricing': <PublicPricingView balance={0} paymentVerified={false} />,
+          '/pricing': <PublicPricingView balance={0} />,
         } as Record<string, ReactNode>
       )[path];
     if (!node) return null;

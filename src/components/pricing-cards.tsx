@@ -2,15 +2,25 @@
 
 import { PricingCardsView } from './pricing-cards-view';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/components/auth-provider';
 import { authClient } from '@/lib/auth-client';
 import { captureAuthFailure } from '@/lib/foundry-monitoring';
 
-export function usePricingCardsSourceState({ paymentVerified }: { paymentVerified: boolean }) {
+export function usePricingCardsSourceState({
+  paymentVerified,
+  resumePaymentId,
+  resumeUnconfirmed,
+}: {
+  paymentVerified: boolean;
+  resumePaymentId?: string;
+  resumeUnconfirmed?: boolean;
+}) {
   const { isGuest } = useAuth();
   const [loadingPack, setLoadingPack] = useState<string | null>(null);
+  const signInStarted = useRef(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleBuy(packId: string) {
@@ -34,32 +44,57 @@ export function usePricingCardsSourceState({ paymentVerified }: { paymentVerifie
     }
   }
 
-  function handleGuestSignIn() {
-    authClient.signIn
-      .social({ provider: 'google', callbackURL: '/pricing' })
-      .then((result) => {
-        if (result?.error) {
-          captureAuthFailure({
-            projectSlug: 'resume-tailor',
-            provider: 'google',
-            stage: 'signin',
-            reason: result.error.message ?? 'Google sign-in failed',
-            source: 'pricing-cards',
-          });
-        }
-      })
-      .catch((error: unknown) => {
-        captureAuthFailure({
-          projectSlug: 'resume-tailor',
-          provider: 'google',
-          stage: 'signin',
-          reason: error instanceof Error ? error.message : 'Google sign-in failed',
-          source: 'pricing-cards',
-        });
+  useEffect(() => {
+    // A buyer can navigate back from Google into a cached checkout page.
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        signInStarted.current = false;
+        setSigningIn(false);
+      }
+    }
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
+  async function handleGuestSignIn() {
+    if (signInStarted.current) return;
+    signInStarted.current = true;
+    setSigningIn(true);
+    setError(null);
+    try {
+      const result = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: resumePaymentId
+          ? `/pricing?payment_id=${encodeURIComponent(resumePaymentId)}${resumeUnconfirmed ? '&status=failed' : ''}`
+          : '/pricing',
       });
+      // Better Auth starts navigation before its promise settles.
+      if (!result?.error && result?.data?.redirect && result.data.url) return;
+      throw new Error(result?.error?.message ?? 'Google sign-in failed');
+    } catch (error) {
+      signInStarted.current = false;
+      setSigningIn(false);
+      setError('Sign-in failed. Try again.');
+      captureAuthFailure({
+        projectSlug: 'resume-tailor',
+        provider: 'google',
+        stage: 'signin',
+        reason: error instanceof Error ? error.message : 'Google sign-in failed',
+        source: 'pricing-cards',
+      });
+    }
   }
 
-  return { paymentVerified, error, isGuest, handleGuestSignIn, handleBuy, loadingPack };
+  return {
+    signingIn,
+    paymentVerified,
+    resumingPayment: Boolean(resumePaymentId),
+    error,
+    isGuest,
+    handleGuestSignIn,
+    handleBuy,
+    loadingPack,
+  };
 }
 
 export function PricingCards(props: Parameters<typeof usePricingCardsSourceState>[0]) {

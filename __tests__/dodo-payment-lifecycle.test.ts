@@ -1,0 +1,322 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { Webhook } from 'standardwebhooks';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { POST } from '@/app/api/webhook/dodo-payments/route';
+import PricingPage from '@/app/pricing/page';
+import { getCurrentUserId } from '@/lib/auth-utils';
+import { db } from '@/lib/db';
+
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+const signingKey = Buffer.from('local-dodo-test-fixture').toString('base64');
+let sql: InstanceType<typeof DatabaseSync>;
+const headers = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/auth-utils', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/components/public-pricing-view', () => ({ PublicPricingView: () => null }));
+vi.mock('next/headers', () => ({ headers }));
+vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(), batch: vi.fn() } }));
+
+beforeEach(() => {
+  vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', signingKey);
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+  vi.stubEnv('DODO_PRODUCT_PRO', 'pro-test');
+  vi.stubEnv('DODO_PRODUCT_BULK', 'bulk-test');
+  vi.stubEnv('DODO_PRODUCT_STARTER', 'starter-test');
+  sql = new DatabaseSync(':memory:');
+  sql.exec(readFileSync('migrations/0001_initial_schema.sql', 'utf8'));
+  sql.exec("INSERT INTO users (id, email) VALUES ('buyer', 'buyer@example.com')");
+  sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('buyer', 17)");
+  vi.mocked(db.execute).mockImplementation(async (statement) => {
+    if (typeof statement === 'string') throw new Error('Expected bound SQL');
+    const rows = sql.prepare(statement.sql).all(...(statement.args ?? []));
+    return { rows, columns: [], rowsAffected: 0, lastInsertRowid: null };
+  });
+  vi.mocked(db.batch).mockImplementation(async (statements) => {
+    sql.exec('BEGIN');
+    try {
+      for (const statement of statements) {
+        if (typeof statement === 'string') throw new Error('Expected bound SQL');
+        sql.prepare(statement.sql).run(...(statement.args ?? []));
+      }
+      sql.exec('COMMIT');
+      return [];
+    } catch (error) {
+      sql.exec('ROLLBACK');
+      throw error;
+    }
+  });
+});
+
+afterEach(() => {
+  sql.close();
+  vi.unstubAllEnvs();
+});
+
+function deliver(type: string, extra: Record<string, unknown> = {}) {
+  const body = JSON.stringify({
+    type,
+    business_id: 'bus_fixture',
+    timestamp: new Date().toISOString(),
+    data: {
+      payment_id: 'payment-1',
+      status: 'succeeded',
+      currency: 'USD',
+      ...(type === 'refund.succeeded'
+        ? {
+            payload_type: 'Refund',
+            refund_id: 'ref_fixture',
+            is_partial: false,
+            amount: 500,
+            metadata: {},
+          }
+        : {
+            payload_type: 'Payment',
+            metadata: { user_id: 'buyer', rolepatch_mode: 'test_mode' },
+            product_cart: [{ product_id: 'starter-test', quantity: 1 }],
+            total_amount: 500,
+          }),
+      ...extra,
+    },
+  });
+  const time = new Date();
+  const requestHeaders = new Headers();
+  requestHeaders.set('webhook-id', 'test-delivery');
+  requestHeaders.set('webhook-timestamp', String(Math.floor(time.getTime() / 1000)));
+  requestHeaders.set(
+    'webhook-signature',
+    new Webhook(signingKey).sign('test-delivery', time, body)
+  );
+  headers.mockResolvedValueOnce(requestHeaders);
+  return POST(
+    new Request('https://rolepatch.com/api/webhook/dodo-payments', { method: 'POST', body })
+  );
+}
+
+function balance() {
+  return sql.prepare("SELECT balance FROM token_balances WHERE user_id = 'buyer'").get().balance;
+}
+
+it('credits a concurrent purchase retry exactly once', async () => {
+  const paid = await Promise.all([deliver('payment.succeeded'), deliver('payment.succeeded')]);
+  expect(paid.map((response) => response.status)).toEqual([200, 200]);
+  expect(balance()).toBe(27);
+});
+
+it('revokes only one pack when two refund handlers read the same completed payment', async () => {
+  await deliver('payment.succeeded');
+  const refunded = await Promise.all([deliver('refund.succeeded'), deliver('refund.succeeded')]);
+  expect(refunded.map((response) => response.status)).toEqual([200, 200]);
+  expect((await deliver('payment.succeeded')).status).toBe(200);
+  expect(balance()).toBe(17);
+  expect(
+    sql.prepare('SELECT type, amount, balance_after FROM token_transactions ORDER BY rowid').all()
+  ).toEqual([
+    { type: 'purchase', amount: 10, balance_after: 27 },
+    { type: 'refund', amount: -10, balance_after: 17 },
+  ]);
+});
+
+it('asks the provider to retry a refund that precedes settlement', async () => {
+  expect((await deliver('refund.succeeded')).status).toBe(503);
+  await deliver('payment.succeeded');
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  expect(balance()).toBe(17);
+});
+
+it('rolls back a failed refund and records only the amount actually revoked on retry', async () => {
+  await deliver('payment.succeeded');
+  sql.exec('UPDATE token_balances SET balance = 2');
+  sql.exec(
+    "CREATE TRIGGER fail_status BEFORE UPDATE ON payments BEGIN SELECT RAISE(ABORT, 'fixture failure'); END"
+  );
+  await expect(deliver('refund.succeeded')).rejects.toThrow('fixture failure');
+  expect(balance()).toBe(2);
+  sql.exec('DROP TRIGGER fail_status');
+  await deliver('refund.succeeded');
+  expect(balance()).toBe(0);
+  expect(sql.prepare("SELECT amount FROM token_transactions WHERE type = 'refund'").all()).toEqual([
+    { amount: -2 },
+  ]);
+});
+
+it('keeps the full pack intact for manual reconciliation of a partial refund', async () => {
+  await deliver('payment.succeeded');
+  expect((await deliver('refund.succeeded', { is_partial: true, amount: 100 })).status).toBe(422);
+  expect(balance()).toBe(27);
+});
+
+it('keeps signatures and grants separate for two simultaneous payments', async () => {
+  const responses = await Promise.all([
+    deliver('payment.succeeded'),
+    deliver('payment.succeeded', { payment_id: 'payment-2' }),
+  ]);
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(balance()).toBe(37);
+});
+
+const starter = { product_id: 'starter-test', quantity: 1 };
+it.each([
+  { product_cart: [starter, { product_id: 'pro-test', quantity: 1 }] },
+  { product_cart: [starter, starter] },
+  { product_cart: { 0: starter } },
+  { product_cart: [{ product_id: 'starter-test' }] },
+  { product_cart: [{ ...starter, quantity: 0 }] },
+  { product_cart: [{ ...starter, quantity: 2 }] },
+  { product_cart: [{ ...starter, quantity: '1' }] },
+  { status: 'failed' },
+  { payload_type: 'Refund' },
+  { payment_id: '   ' },
+  { metadata: { user_id: 'buyer', rolepatch_mode: 'live_mode' } },
+  { currency: undefined },
+  { currency: 'ZZZ' },
+  { total_amount: undefined },
+  { total_amount: '500' },
+  { total_amount: 0 },
+  { total_amount: 0.5 },
+  { total_amount: -1 },
+  { total_amount: Number.MAX_SAFE_INTEGER + 1 },
+])('rejects invalid signed payment %# without changing the ledger', async (changes) => {
+  const response = await deliver('payment.succeeded', changes);
+  expect(response.status).toBe(400);
+  expect(balance()).toBe(17);
+  expect(sql.prepare('SELECT id FROM payments').all()).toEqual([]);
+});
+
+it('rejects ambiguous pack mappings', async () => {
+  vi.stubEnv('DODO_PRODUCT_PRO', ' starter-test ');
+  expect((await deliver('payment.succeeded')).status).toBe(400);
+  expect(balance()).toBe(17);
+});
+
+it.each([
+  { currency: 'USD', total_amount: 350, discount_id: 'disc_1' },
+  { currency: 'USD', total_amount: 0, discounts: [{ discount_id: 'disc_2', amount: 500 }] },
+  { currency: 'USD', total_amount: 550, tax: 50 },
+  { currency: 'JPY', total_amount: 760 },
+  { currency: 'KWD', total_amount: 1530 },
+])('records the actual charged minor units for %#', async (changes) => {
+  expect((await deliver('payment.succeeded', changes)).status).toBe(200);
+  expect(sql.prepare('SELECT amount_cents, currency FROM payments').get()).toEqual({
+    amount_cents: changes.total_amount,
+    currency: changes.currency,
+  });
+  expect(balance()).toBe(27);
+  expect(
+    (
+      await deliver('refund.succeeded', {
+        amount: changes.total_amount,
+        currency: changes.currency,
+      })
+    ).status
+  ).toBe(200);
+  expect(balance()).toBe(17);
+});
+
+it('continues to fulfil a legacy signed checkout and a full refund with nullable amounts', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(200);
+  expect(balance()).toBe(27);
+  expect((await deliver('refund.succeeded', { amount: null, currency: null })).status).toBe(200);
+  expect(balance()).toBe(17);
+});
+
+it.each([
+  { is_partial: undefined },
+  { is_partial: 'false' },
+  { refund_id: undefined },
+  { metadata: { rolepatch_mode: 'live_mode' } },
+  { status: 'pending' },
+  { amount: 100 },
+  { currency: 'EUR' },
+  { payload_type: 'Payment' },
+])('does not revoke a pack on an inconsistent refund %#', async (changes) => {
+  await deliver('payment.succeeded');
+  expect((await deliver('refund.succeeded', changes)).status).toBeGreaterThanOrEqual(400);
+  expect(balance()).toBe(27);
+  expect(sql.prepare('SELECT status FROM payments').get()).toEqual({ status: 'completed' });
+});
+
+it('rejects a refund when the configured mode no longer matches the original checkout', async () => {
+  await deliver('payment.succeeded');
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  expect((await deliver('refund.succeeded')).status).toBe(422);
+  expect(balance()).toBe(27);
+});
+
+it('accepts new live-mode orders and rejects their replay into a test environment', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const metadata = { user_id: 'buyer', rolepatch_mode: 'live_mode' };
+  expect((await deliver('payment.succeeded', { metadata })).status).toBe(200);
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+  expect((await deliver('payment.succeeded', { metadata })).status).toBe(400);
+  expect(balance()).toBe(27);
+});
+
+it.each([undefined, 'production'])(
+  'retries both marked and legacy orders when mode is %s',
+  async (mode) => {
+    vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', mode);
+    expect((await deliver('payment.succeeded')).status).toBe(503);
+    expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(
+      503
+    );
+    expect(balance()).toBe(17);
+    vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+    expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(
+      200
+    );
+    expect(balance()).toBe(27);
+  }
+);
+
+it('confirms only the signed-in buyer’s exact settled payment, even across delayed returns', async () => {
+  async function pricing(params: Record<string, string | string[]>) {
+    return (await PricingPage({ searchParams: Promise.resolve(params) })).props;
+  }
+  vi.mocked(getCurrentUserId).mockResolvedValue('buyer');
+  await deliver('payment.succeeded');
+  const query = { payment_id: 'pay_next', status: 'succeeded' };
+  vi.mocked(db.execute).mockClear();
+  expect(await pricing(query)).toMatchObject({
+    balance: 27,
+    payment: { state: 'pending', paymentId: 'pay_next' },
+  });
+  expect(db.execute).toHaveBeenCalledTimes(1);
+  await deliver('payment.succeeded', { payment_id: 'pay_next' });
+  sql.exec('UPDATE payments SET created_at = unixepoch() - 600');
+  expect(await pricing(query)).toMatchObject({ balance: 37, payment: { state: 'completed' } });
+  expect((await pricing({ success: 'true' })).payment).toBeUndefined();
+  expect((await pricing({ payment_id: ['pay_next', 'pay_other'] })).payment).toBeUndefined();
+  vi.mocked(getCurrentUserId).mockResolvedValue('not-synced');
+  expect(await pricing(query)).toEqual({
+    balance: null,
+    payment: { state: 'pending', paymentId: 'pay_next' },
+  });
+  vi.mocked(getCurrentUserId).mockResolvedValue('other');
+  sql.exec("INSERT INTO users (id, email) VALUES ('other', 'other@example.com')");
+  sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('other', 3)");
+  expect(await pricing(query)).toEqual({
+    balance: 3,
+    payment: { state: 'pending', paymentId: 'pay_next' },
+  });
+  expect(await pricing({ payment_id: 'pay_unknown', status: 'failed' })).toEqual({
+    balance: 3,
+    payment: { state: 'unconfirmed', paymentId: 'pay_unknown' },
+  });
+  vi.mocked(getCurrentUserId).mockResolvedValue(null);
+  vi.mocked(db.execute).mockClear();
+  expect(await pricing(query)).toEqual({
+    balance: 0,
+    payment: { state: 'sign-in', paymentId: 'pay_next', unconfirmed: false },
+  });
+  expect(await pricing({ payment_id: 'pay_next', status: 'cancelled' })).toMatchObject({
+    payment: { state: 'sign-in', unconfirmed: true },
+  });
+  expect(db.execute).not.toHaveBeenCalled();
+  vi.mocked(getCurrentUserId).mockResolvedValue('buyer');
+  await deliver('refund.succeeded', { payment_id: 'pay_next' });
+  expect(await pricing(query)).toMatchObject({ balance: 27, payment: { state: 'refunded' } });
+});

@@ -4,11 +4,17 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { getAuth } from '@/lib/auth';
-import { getProductId } from '@/lib/token-config';
+import { db } from '@/lib/db';
+import { getDodoMode, getProductId, isTokenPack } from '@/lib/token-config';
 
-let _client: DodoPayments | null = null;
+const checkoutStatus = {
+  not_configured: 503,
+  account_unavailable: 503,
+  account_mismatch: 409,
+  provider_unavailable: 502,
+} as const;
 
-type CheckoutErrorReason = 'not_configured' | 'provider_unavailable';
+type CheckoutErrorReason = keyof typeof checkoutStatus;
 
 class CheckoutServiceError extends Error {
   reason: CheckoutErrorReason;
@@ -23,21 +29,23 @@ class CheckoutServiceError extends Error {
 }
 
 function getClient() {
-  if (!process.env.DODO_PAYMENTS_API_KEY) {
+  const environment = getDodoMode(process.env.DODO_PAYMENTS_ENVIRONMENT);
+  if (
+    !environment ||
+    !process.env.DODO_PAYMENTS_API_KEY?.trim() ||
+    !process.env.DODO_PAYMENTS_WEBHOOK_KEY?.trim()
+  ) {
     throw new CheckoutServiceError(
       'not_configured',
       'Checkout is not configured yet. Please try again later.',
       false
     );
   }
-  if (!_client) {
-    _client = new DodoPayments({
-      bearerToken: process.env.DODO_PAYMENTS_API_KEY,
-      environment:
-        (process.env.DODO_PAYMENTS_ENVIRONMENT as 'test_mode' | 'live_mode') ?? 'test_mode',
-    });
-  }
-  return _client;
+  const client = new DodoPayments({
+    bearerToken: process.env.DODO_PAYMENTS_API_KEY.trim(),
+    environment,
+  });
+  return { client, environment };
 }
 
 function checkoutErrorResponse(error: unknown) {
@@ -47,7 +55,7 @@ function checkoutErrorResponse(error: unknown) {
         error: error.message,
         detail: { reason: error.reason, retryable: error.retryable },
       },
-      { status: error.reason === 'not_configured' ? 503 : 502 }
+      { status: checkoutStatus[error.reason] }
     );
   }
 
@@ -58,6 +66,50 @@ function checkoutErrorResponse(error: unknown) {
     },
     { status: 502 }
   );
+}
+
+// A valid Better Auth session can precede the app's lazy account sync.
+// Do not transfer an old account by email or reset a spent balance.
+async function prepareBuyer(id: string, email: string) {
+  try {
+    const [, , result] = await db.batch([
+      {
+        sql: 'INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT DO NOTHING',
+        args: [id, email],
+      },
+      {
+        sql: `INSERT INTO token_balances (user_id)
+              SELECT id FROM users WHERE id = ? AND email = ?
+              ON CONFLICT(user_id) DO NOTHING`,
+        args: [id, email],
+      },
+      {
+        sql: `SELECT 1 AS ready FROM users u JOIN token_balances b ON b.user_id = u.id
+              WHERE u.id = ? AND u.email = ?`,
+        args: [id, email],
+      },
+    ]);
+    if (result.rows[0]?.ready === 1) return;
+  } catch {
+    // Never log raw database failures, which can contain account details.
+    console.error('[checkout] token balance preparation failed');
+    throw new CheckoutServiceError(
+      'account_unavailable',
+      'We could not prepare your token balance. Please try again later.',
+      true
+    );
+  }
+  throw new CheckoutServiceError(
+    'account_mismatch',
+    'We could not match your token balance to this account. Contact support before buying tokens.',
+    false
+  );
+}
+
+function selectedPack(body: unknown) {
+  return typeof body === 'object' && body !== null && 'packId' in body
+    ? (body as { packId?: unknown }).packId
+    : undefined;
 }
 
 export async function POST(request: NextRequest) {
@@ -72,23 +124,26 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
-  const packId =
-    typeof body === 'object' && body !== null && 'packId' in body
-      ? (body as { packId?: unknown }).packId
-      : undefined;
-  if (typeof packId !== 'string') {
+  const packId = selectedPack(body);
+  if (typeof packId !== 'string' || !isTokenPack(packId)) {
     return NextResponse.json({ error: 'Invalid pack' }, { status: 400 });
   }
 
   const productId = getProductId(packId);
   if (!productId) {
-    return NextResponse.json({ error: 'Invalid pack' }, { status: 400 });
+    return checkoutErrorResponse(
+      new CheckoutServiceError(
+        'not_configured',
+        'Checkout is not configured yet. Please try again later.',
+        false
+      )
+    );
   }
 
   const { id: userId, email, name } = session.user;
 
   try {
-    if (!process.env.DODO_PAYMENTS_RETURN_URL) {
+    if (!process.env.DODO_PAYMENTS_RETURN_URL?.trim()) {
       throw new CheckoutServiceError(
         'not_configured',
         'Checkout is not configured yet. Please try again later.',
@@ -96,14 +151,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const client = getClient();
+    const { client, environment } = getClient();
+    await prepareBuyer(userId, email);
     const checkoutSession = await client.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer: { email, name: name ?? '' },
-      return_url: process.env.DODO_PAYMENTS_RETURN_URL,
-      metadata: { user_id: userId },
+      return_url: process.env.DODO_PAYMENTS_RETURN_URL.trim(),
+      metadata: { user_id: userId, rolepatch_mode: environment },
     });
 
+    if (
+      !checkoutSession.checkout_url ||
+      new URL(checkoutSession.checkout_url).protocol !== 'https:'
+    ) {
+      throw new CheckoutServiceError(
+        'provider_unavailable',
+        'Checkout is temporarily unavailable. Try again in a few minutes.',
+        true
+      );
+    }
     return NextResponse.json({ checkout_url: checkoutSession.checkout_url });
   } catch (error) {
     return checkoutErrorResponse(error);

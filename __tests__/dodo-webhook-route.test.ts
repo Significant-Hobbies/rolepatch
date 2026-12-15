@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.unstubAllEnvs();
   vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', 'whsec_test');
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
   vi.stubEnv('DODO_PRODUCT_STARTER', 'prod_starter');
   vi.stubEnv('DODO_PRODUCT_PRO', 'prod_pro');
   vi.stubEnv('DODO_PRODUCT_BULK', 'prod_bulk');
@@ -116,7 +117,7 @@ describe('POST /api/webhook/dodo-payments', () => {
           metadata: { user_id: 'user_1' },
           total_amount: 500,
           currency: 'USD',
-          product_cart: [{ product_id: 'prod_starter' }],
+          product_cart: [{ product_id: 'prod_starter', quantity: 1 }],
         },
       })
     );
@@ -149,7 +150,9 @@ describe('POST /api/webhook/dodo-payments', () => {
         data: {
           payment_id: 'pay_1',
           metadata: { user_id: 'user_1' },
-          product_cart: [{ product_id: 'prod_starter' }],
+          total_amount: 500,
+          currency: 'USD',
+          product_cart: [{ product_id: 'prod_starter', quantity: 1 }],
         },
       })
     );
@@ -161,22 +164,27 @@ describe('POST /api/webhook/dodo-payments', () => {
 
   it('deducts refunded payment tokens and records a refund transaction', async () => {
     mocks.dbExecute.mockResolvedValue({
-      rows: [{ user_id: 'user_1', tokens_granted: 10 }],
+      rows: [{ status: 'completed' }],
     });
 
     const { POST } = await import('@/app/api/webhook/dodo-payments/route');
-    const res = await POST(makeReq({ type: 'refund.succeeded', data: { payment_id: 'pay_1' } }));
+    const res = await POST(
+      makeReq({
+        type: 'refund.succeeded',
+        data: { payment_id: 'pay_1', refund_id: 'ref_1', status: 'succeeded', is_partial: false },
+      })
+    );
 
     expect(res.status).toBe(200);
     expect(mocks.dbBatch).toHaveBeenCalledWith([
       expect.objectContaining({
-        args: [10, 'user_1'],
+        args: ['token-tx-1', 'pay_1'],
       }),
       expect.objectContaining({
         args: ['pay_1'],
       }),
       expect.objectContaining({
-        args: ['token-tx-1', 'user_1', -10, 'pay_1', 'user_1'],
+        args: ['pay_1'],
       }),
     ]);
   });
@@ -185,17 +193,22 @@ describe('POST /api/webhook/dodo-payments', () => {
     const writeFailure = new Error('write failed');
     mocks.dbBatch.mockRejectedValueOnce(writeFailure);
     mocks.dbExecute.mockResolvedValue({
-      rows: [{ user_id: 'user_1', tokens_granted: 10 }],
+      rows: [{ status: 'completed' }],
     });
 
     const { POST } = await import('@/app/api/webhook/dodo-payments/route');
     await expect(
-      POST(makeReq({ type: 'refund.succeeded', data: { payment_id: 'pay_1' } }))
+      POST(
+        makeReq({
+          type: 'refund.succeeded',
+          data: { payment_id: 'pay_1', refund_id: 'ref_1', status: 'succeeded', is_partial: false },
+        })
+      )
     ).rejects.toThrow(writeFailure);
 
     expect(mocks.dbExecute).toHaveBeenCalledWith({
-      sql: 'SELECT user_id, tokens_granted FROM payments WHERE id = ? AND status = ?',
-      args: ['pay_1', 'completed'],
+      sql: expect.stringContaining('FROM payments WHERE id = ?'),
+      args: ['pay_1'],
     });
     expect(mocks.dbBatch).toHaveBeenCalledOnce();
   });
