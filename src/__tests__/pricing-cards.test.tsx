@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PublicPricingView } from '@/components/public-pricing-view';
-import { PricingCards } from '@/components/pricing-cards';
+import { PricingCards, usePricingCardsSourceState } from '@/components/pricing-cards';
 
 const mockUseAuth = vi.fn(() => ({ isGuest: false }));
 vi.mock('@/components/auth-provider', () => ({
@@ -75,7 +75,9 @@ describe('PricingCards', () => {
   it('prompts guests to sign in before checkout', async () => {
     const user = userEvent.setup();
     mockUseAuth.mockReturnValue({ isGuest: true });
-    mockSignInSocial.mockResolvedValueOnce({});
+    mockSignInSocial.mockResolvedValueOnce({
+      data: { redirect: true, url: 'https://accounts.google.com/' },
+    });
 
     render(<PricingCards paymentVerified={false} />);
 
@@ -125,9 +127,31 @@ it('resumes the exact payment after sign-in without showing a false zero balance
   expect(mockSignInSocial).toHaveBeenCalledTimes(1);
   finishSignIn({ error: { message: 'Could not connect' } });
   expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Try again.');
+  expect(screen.getByRole('button', { name: 'Sign in to check payment' })).toBeEnabled();
   expect(mockSignInSocial).toHaveBeenCalledWith({
     provider: 'google',
     callbackURL: '/pricing?payment_id=pay_next',
   });
   expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it('blocks same-tick and post-resolution OAuth starts until the browser returns from Google', async () => {
+  mockSignInSocial.mockResolvedValue({
+    data: { redirect: true, url: 'https://accounts.google.com/' },
+  });
+  const { result } = renderHook(() =>
+    usePricingCardsSourceState({ paymentVerified: false, resumePaymentId: 'pay_next' })
+  );
+  await act(async () => {
+    await Promise.all([result.current.handleGuestSignIn(), result.current.handleGuestSignIn()]);
+  });
+  await act(async () => {
+    await result.current.handleGuestSignIn();
+  });
+  expect(mockSignInSocial).toHaveBeenCalledTimes(1);
+  expect(result.current.signingIn).toBe(true);
+  act(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  expect(result.current.signingIn).toBe(false);
 });

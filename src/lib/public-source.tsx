@@ -114,7 +114,7 @@ const pricing = () => (
     isGuest
     error={null}
     loadingPack={null}
-    handleGuestSignIn={noop}
+    handleGuestSignIn={asyncNoop}
     handleBuy={asyncNoop}
   />
 );
