@@ -64,10 +64,10 @@
       "href": "/resume-builder"
     },
     "secondary": {
-      "label": "see the patch",
-      "href": "#proof"
+      "label": "check keywords free",
+      "href": "/tools/keywords"
     },
-    "note": "Start in your browser · Review before export",
+    "note": "Try the keyword checker without signing in, or sign in to tailor your resume.",
     "window": {
       "title": "Illustrative draft",
       "src": "patch-stage.webp",
