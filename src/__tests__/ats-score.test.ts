@@ -39,6 +39,60 @@ describe('calculateATSScore', () => {
     );
   });
 
+  it.each([', ', '\n', '\r\n', ' • ', ' · ', '; ', ' | '])(
+    'does not invent phrases between skills separated by %j',
+    (separator) => {
+      const skills = ['Java', 'SQL', 'Python', 'Docker', 'Kubernetes'];
+      const list = skills.join(separator);
+      expect(calculateATSScore(list, list)).toEqual({
+        score: 100,
+        matchedKeywords: ['java', 'sql', 'python', 'docker', 'kubernetes'],
+        missingKeywords: [],
+        totalKeywords: 5,
+      });
+    }
+  );
+
+  it('preserves technical tokens and phrases inside each list item', () => {
+    const text = '• Machine learning\n• Node.js, C++, T-SQL\n• Data science';
+    expect(calculateATSScore(text, text)).toEqual({
+      score: 100,
+      matchedKeywords: [
+        'machine',
+        'learning',
+        'node.js',
+        'c++',
+        't-sql',
+        'data',
+        'science',
+        'machine learning',
+        'data science',
+      ],
+      missingKeywords: [],
+      totalKeywords: 9,
+    });
+  });
+
+  it('keeps missing skills and requires a real phrase in the resume', () => {
+    const result = calculateATSScore(
+      'Machine, learning. Node.js',
+      'Machine learning, Node.js, Docker'
+    );
+    expect(result.matchedKeywords).toEqual(['machine', 'learning', 'node.js']);
+    expect(result.missingKeywords).toEqual(['docker', 'machine learning']);
+    expect(result.score).toBe(60);
+  });
+
+  it('preserves the repeated-keyword weight across list items', () => {
+    const result = calculateATSScore('Python', 'Python, Docker, Python');
+    expect(result).toEqual({
+      score: 70,
+      matchedKeywords: ['python'],
+      missingKeywords: ['docker'],
+      totalKeywords: 2,
+    });
+  });
+
   it('preserves substring matching for overlapping keyword names', () => {
     const result = calculateATSScore('JavaScript platform work', 'Java Java JavaScript JavaScript');
     expect(result.matchedKeywords).toEqual(expect.arrayContaining(['java', 'javascript']));
