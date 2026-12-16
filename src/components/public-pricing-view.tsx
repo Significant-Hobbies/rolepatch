@@ -2,7 +2,7 @@ import { PricingCards } from './pricing-cards';
 const FAQ = [
   {
     q: 'What can I do with tokens?',
-    a: 'Tokens cover AI work: resume tailoring, cover letters, fit scoring, interview prep, outreach drafts, and bulk fit scoring. The reviewed apply-agent queue, packets, extension fill, and receipts are included.',
+    a: 'In the signed-in workspace, you spend 1 token per tailored resume, refinement, cover letter, fit score, interview prep, outreach draft or skills roadmap. Regenerating a roadmap costs another token. If a refinement leaves your draft unchanged, the token is refunded. Bulk fit scoring costs 1 token per batch of up to 20 jobs.',
   },
   {
     q: 'Do tokens expire?',
@@ -66,19 +66,14 @@ export function PublicPricingView({
       <div className="text-center mb-12">
         <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground">Get Tokens</h1>
         <p className="text-[var(--muted-foreground)] mt-3">
-          Each token lets you tailor a resume, score job fit, generate interview stories, or write a
-          cover letter.
+          New accounts start with 3 free tokens. You can check keywords and tailor a resume as a
+          guest without spending account tokens.
         </p>
-        {balance !== null && payment?.state !== 'sign-in' && (
-          <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
-            <span className="text-foreground font-black text-xl">{balance}</span>
-            <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
-          </div>
-        )}
       </div>
 
       <PaymentStatus payment={payment} />
       <PricingCards
+        balance={balance}
         paymentVerified={payment?.state === 'completed'}
         resumeUnconfirmed={payment?.state === 'sign-in' && payment.unconfirmed}
         resumePaymentId={payment?.state === 'sign-in' ? payment.paymentId : undefined}

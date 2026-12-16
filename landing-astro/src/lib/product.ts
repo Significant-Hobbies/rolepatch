@@ -13,11 +13,11 @@ export const PRODUCT_FAQS = [
   },
   {
     q: 'Can I use RolePatch without signing in?',
-    a: 'Yes. Guest mode keeps resumes, jobs, tailored drafts, evidence, and application metadata in the current browser. The current guest tailoring path can call the configured AI route without debiting account tokens. Google sign-in adds D1-backed persistence and cross-device account use; clearing browser storage can remove guest data.',
+    a: 'Yes. You can tailor a resume as a guest without spending account tokens. AI processes the text you submit. Guest drafts are stored in this browser. Clearing browser storage removes them.',
   },
   {
     q: 'What is free, and what uses tokens?',
-    a: 'The public ATS, keyword, bullet, diff, snippets, and word-count tools work without sign-up. Signed-in accounts start with three tokens. Tailoring, cover letters, fit scoring, interview prep, outreach drafts, and bulk fit scoring debit tokens; packs are implemented at 10 for $5, 30 for $12, and 100 for $30, with no subscription.',
+    a: 'The ATS, keyword, bullet, diff, snippets and word-count tools are free without sign-up. New accounts start with 3 free tokens. In the signed-in workspace, you spend 1 token per tailored resume, refinement, cover letter, fit score, interview prep, outreach draft or skills roadmap. If a refinement leaves your draft unchanged, the token is refunded. Bulk fit scoring costs 1 token per batch of up to 20 jobs. Packs cost $5 for 10 tokens, $12 for 30 or $30 for 100.',
   },
   {
     q: 'Does RolePatch automatically apply to jobs?',

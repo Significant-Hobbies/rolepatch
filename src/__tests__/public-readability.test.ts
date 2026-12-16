@@ -15,7 +15,14 @@ describe('source-backed public readability', () => {
       expect(publicSourceMarkdown(`/blog/${post.slug}`)).toContain(
         absoluteMarkdownLinks(post.content, `${origin}/blog/${post.slug}`)
       );
-    expect(publicSourceMarkdown('/pricing')).toContain('$30');
+    const pricing = publicSourceMarkdown('/pricing');
+    expect(pricing).toContain('$30');
+    expect(pricing).toContain('New accounts start with 3 free tokens');
+    expect(pricing).not.toContain('tokens remaining');
+    expect(pricing).toContain('skills roadmaps');
+    expect(pricing).toContain('1 token per batch of up to 20 jobs');
+    expect(pricing).toContain('Regenerating a roadmap costs another token');
+    expect(pricing).toContain('If a refinement leaves your draft unchanged');
     expect(publicSourceMarkdown('/proof')).toContain('No proof evidence yet');
     expect(publicSourceMarkdown('/tools/bullet-check')).toContain('analyzed');
     expect(publicSourceMarkdown('/')).toContain('PDF · DOCX · Markdown');
