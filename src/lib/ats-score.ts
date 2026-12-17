@@ -246,19 +246,21 @@ export function calculateATSScore(resumeText: string, jdText: string): ATSResult
     return { score: 0, matchedKeywords: [], missingKeywords: [], totalKeywords: 0 };
   }
 
-  const jdWords = tokenize(jdText);
+  // Split before tokenization removes list separators. Phrases stay within an item,
+  // while repeated terms still count across the entire job description.
+  const items = jdText.split(/[,;|•·▪●\r\n\t]+/).map(tokenize);
   const resumeLower = resumeText.toLowerCase();
 
   // Count keyword frequency in JD
   const freq = new Map<string, number>();
-  for (const word of jdWords) {
+  for (const word of items.flat()) {
     if (isKeyword(word)) {
       freq.set(word, (freq.get(word) ?? 0) + 1);
     }
   }
 
   // Extract bigrams from JD
-  const jdBigrams = extractBigrams(jdWords);
+  const jdBigrams = items.flatMap(extractBigrams);
   const bigramFreq = new Map<string, number>();
   for (const bg of jdBigrams) {
     bigramFreq.set(bg, (bigramFreq.get(bg) ?? 0) + 1);
