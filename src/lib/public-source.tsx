@@ -37,7 +37,7 @@ import { ProofPacketPreviewView, ProofMetric } from '@/components/proof-packet-p
 import { TrueHireProofPreviewView } from '@/components/truehire-proof-preview-view';
 import { PaymentStatus, PublicPricingView } from '@/components/public-pricing-view';
 import { PricingCards } from '@/components/pricing-cards';
-import { PricingCardsView } from '@/components/pricing-cards-view';
+import { PricingCardsView, PurchaseNotice } from '@/components/pricing-cards-view';
 import { blogPostBySlug } from '@/lib/blog-posts';
 import { buildProofPacketPreview } from '@/lib/achievement-evidence';
 import { absoluteMarkdownLinks } from './agent-surfaces/format.mjs';
@@ -179,6 +179,7 @@ const components = [
   PaymentStatus,
   PublicPricingView,
   PricingCardsView,
+  PurchaseNotice,
 ];
 const adapters = new Map<
   unknown,

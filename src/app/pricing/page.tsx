@@ -29,7 +29,7 @@ export default async function PricingPage({
     crossOrigin: '',
   });
   const purchaseMode = pricingMode(process.env);
-  const availability = purchaseMode ? { purchaseMode } : {};
+  const availability = purchaseMode ? ({ purchaseMode } as const) : {};
   const { payment_id: paymentId, status } = await searchParams;
   if (typeof paymentId !== 'string' || !/^pay_[A-Za-z0-9_-]{1,128}$/.test(paymentId)) {
     return <PublicPricingView {...availability} balance={await getTokenBalance()} />;

@@ -59,6 +59,29 @@ function AccountBalance({ balance }: { balance?: number | null }) {
   );
 }
 
+export function PurchaseNotice({ mode }: { mode?: 'live_mode' | 'test_mode' | null }) {
+  return (
+    <>
+      {!mode && (
+        <div className="mb-8 rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-center">
+          <p className="text-sm font-medium text-foreground">
+            Token purchases are paused. You can still use your existing tokens.
+          </p>
+          <a
+            className="mt-1 inline-flex min-h-[44px] items-center text-sm font-semibold text-foreground underline underline-offset-4"
+            href="/tools/keywords"
+          >
+            Check resume keywords for free
+          </a>
+        </div>
+      )}
+      {mode === 'test_mode' && (
+        <p className="mb-8 text-center">Test checkout only. No real payments.</p>
+      )}
+    </>
+  );
+}
+
 export function PricingCardsView(
   view: ReturnType<typeof usePricingCardsSourceState> & {
     balance?: number | null;
@@ -84,22 +107,7 @@ export function PricingCardsView(
         </div>
       )}
 
-      {!view.purchaseMode && (
-        <div className="mb-8 rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-center">
-          <p className="text-sm font-medium text-foreground">
-            Token purchases are paused. You can still use your existing tokens.
-          </p>
-          <a
-            className="mt-1 inline-flex min-h-[44px] items-center text-sm font-semibold text-foreground underline underline-offset-4"
-            href="/tools/keywords"
-          >
-            Check resume keywords for free
-          </a>
-        </div>
-      )}
-      {view.purchaseMode === 'test_mode' && (
-        <p className="mb-8 text-center">Test checkout only. No real payments.</p>
-      )}
+      <PurchaseNotice mode={view.purchaseMode} />
       <div className="mb-8 grid gap-3 md:grid-cols-3">
         {[
           {
