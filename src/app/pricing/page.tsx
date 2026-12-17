@@ -5,6 +5,7 @@ import { PublicPricingView } from '@/components/public-pricing-view';
 import { getTokenBalance } from '@/lib/actions/token-actions';
 import { getCurrentUserId } from '@/lib/auth-utils';
 import { db } from '@/lib/db';
+import { pricingMode } from '@/lib/pricing-mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,15 +28,23 @@ export default async function PricingPage({
     type: 'font/woff2',
     crossOrigin: '',
   });
+  const purchaseMode = pricingMode(process.env);
+  const availability = purchaseMode ? { purchaseMode } : {};
   const { payment_id: paymentId, status } = await searchParams;
   if (typeof paymentId !== 'string' || !/^pay_[A-Za-z0-9_-]{1,128}$/.test(paymentId)) {
-    return <PublicPricingView balance={await getTokenBalance()} />;
+    return <PublicPricingView {...availability} balance={await getTokenBalance()} />;
   }
 
   const userId = await getCurrentUserId();
   const unconfirmed = status === 'failed' || status === 'cancelled';
   if (!userId)
-    return <PublicPricingView balance={0} payment={{ state: 'sign-in', paymentId, unconfirmed }} />;
+    return (
+      <PublicPricingView
+        {...availability}
+        balance={0}
+        payment={{ state: 'sign-in', paymentId, unconfirmed }}
+      />
+    );
 
   // Read the balance and signed webhook outcome from the same snapshot.
   // Redirect parameters can never confirm a payment or grant tokens.
@@ -48,8 +57,8 @@ export default async function PricingPage({
   const balance = rows[0]?.balance == null ? null : Number(rows[0].balance);
   const settled = rows[0]?.status;
   if (settled === 'completed' || settled === 'refunded') {
-    return <PublicPricingView balance={balance} payment={{ state: settled }} />;
+    return <PublicPricingView {...availability} balance={balance} payment={{ state: settled }} />;
   }
   const state = unconfirmed ? 'unconfirmed' : 'pending';
-  return <PublicPricingView balance={balance} payment={{ state, paymentId }} />;
+  return <PublicPricingView {...availability} balance={balance} payment={{ state, paymentId }} />;
 }
