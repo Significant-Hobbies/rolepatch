@@ -5,7 +5,7 @@ import { v4 as uuid } from 'uuid';
 import { db } from '@/lib/db';
 import { isRecord, matchesCheckoutMode, parsePackPayment, parseRefund } from '@/lib/dodo-events';
 
-import { checkLiveClaim, liveSession, requiresReconciliation } from '@/lib/live-checkout';
+import { checkLiveClaim, holdPackPayment, liveSession } from '@/lib/live-checkout';
 import { getDodoMode } from '@/lib/token-config';
 
 export async function POST(request: Request) {
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     const grant = parsePackPayment(payload.data);
     const live = process.env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode';
     const sessionId = live ? liveSession(payload.data) : null;
-    if (live && (!sessionId || !grant)) return requiresReconciliation();
+    if (live && (!sessionId || !grant)) return holdPackPayment(payload.data);
     if (!grant) return new Response('Invalid pack payment', { status: 400 });
     const { paymentId, productId, userId, totalAmount, currency, tokensToGrant } = grant;
 

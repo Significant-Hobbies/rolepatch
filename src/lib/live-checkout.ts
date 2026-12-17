@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { isRecord } from '@/lib/dodo-events';
+import { getTokensForProduct } from '@/lib/token-config';
 
 export async function saveLiveSession(sessionId: string, userId: string, productId: string) {
   if (!sessionId || sessionId.trim() !== sessionId) throw new Error('Missing Dodo session');
@@ -10,7 +11,28 @@ export async function saveLiveSession(sessionId: string, userId: string, product
   if (saved.rowsAffected !== 1) throw new Error('Checkout session unavailable');
 }
 
-export function requiresReconciliation() {
+// Only called after authenticating a live payment.succeeded delivery.
+// Never identify an account from metadata or email on a standalone link.
+export async function holdPackPayment(data: unknown) {
+  if (isRecord(data) && data.status === 'succeeded' && Array.isArray(data.product_cart)) {
+    const pack = data.product_cart.some(
+      (item) =>
+        isRecord(item) &&
+        typeof item.product_id === 'string' &&
+        getTokensForProduct(item.product_id)
+    );
+    if (pack) return requiresReconciliation(data.payment_id);
+  }
+  return requiresReconciliation(null);
+}
+
+async function requiresReconciliation(paymentId: unknown) {
+  if (typeof paymentId === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(paymentId)) {
+    await db.execute({
+      sql: 'INSERT INTO pack_reviews (payment_id) VALUES (?) ON CONFLICT(payment_id) DO NOTHING',
+      args: [paymentId],
+    });
+  }
   return new Response('Live payment requires reconciliation', { status: 422 });
 }
 
@@ -37,5 +59,5 @@ export async function checkLiveClaim(
   if (row?.payment_id === null) return null;
   if (row?.payment_id === grant.paymentId)
     return new Response('Already processed', { status: 200 });
-  return requiresReconciliation();
+  return requiresReconciliation(grant.paymentId);
 }

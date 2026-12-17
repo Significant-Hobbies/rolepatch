@@ -30,6 +30,7 @@ beforeEach(() => {
   sql.exec("INSERT INTO users (id, email) VALUES ('buyer', 'buyer@example.com')");
   sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('buyer', 17)");
   sql.exec(readFileSync('migrations/0008_live_checkout_sessions.sql', 'utf8'));
+  sql.exec(readFileSync('migrations/0009_pack_reviews.sql', 'utf8'));
   sql.exec(
     "INSERT INTO live_checkout_sessions(session_id,user_id,product_id) VALUES ('session-1','buyer','starter-test')"
   );
@@ -374,6 +375,7 @@ it('allows only one live payment per checkout even under concurrent deliveries',
     ['a', 'b'].map((payment_id) => deliver('payment.succeeded', { ...order, payment_id }))
   );
   expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
+  expect(pending()).toHaveLength(1);
   expect(balance()).toBe(27);
   expect(sql.prepare('SELECT count(*) AS n FROM payments').get().n).toBe(1);
   expect(sql.prepare('SELECT count(*) AS n FROM live_checkout_claims').get().n).toBe(1);
@@ -413,4 +415,91 @@ it('rolls back a session claim with a failed credit and allows redelivery', asyn
   sql.exec('DROP TRIGGER fail_credit');
   expect((await deliver('payment.succeeded', order)).status).toBe(200);
   expect(balance()).toBe(27);
+});
+
+function pending() {
+  return sql.prepare('SELECT payment_id FROM pending_pack_reviews').all();
+}
+
+it('records one private review for a paid direct link across signed retries', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = {
+    metadata: {},
+    payment_id: 'pay_direct',
+    customer: { email: 'private@example.com' },
+  };
+  vi.mocked(db.execute).mockClear();
+  for (let i = 0; i < 2; i++) {
+    expect((await deliver('payment.succeeded', order)).status).toBe(422);
+    expect(sql.prepare('SELECT changes() AS n').get().n).toBe(i === 0 ? 1 : 0);
+  }
+  expect(db.execute).toHaveBeenCalledTimes(2);
+  expect(pending()).toEqual([{ payment_id: 'pay_direct' }]);
+  const record = sql.prepare('SELECT * FROM pack_reviews').get();
+  expect(Object.keys(record).sort()).toEqual(['first_seen', 'payment_id', 'reviewed_at']);
+  expect(record.reviewed_at).toBeNull();
+  expect(balance()).toBe(17);
+  sql.exec("UPDATE pack_reviews SET reviewed_at=unixepoch() WHERE payment_id='pay_direct'");
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect(pending()).toEqual([]);
+});
+
+it('never queues unrelated products, invalid IDs or unsuccessful orders', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.mocked(db.execute).mockClear();
+  for (const extra of [
+    { product_cart: [{ product_id: 'other', quantity: 1 }] },
+    { payment_id: '' },
+    { status: 'failed' },
+    { payment_id: 'x'.repeat(257) },
+  ]) {
+    expect((await deliver('payment.succeeded', { metadata: {}, ...extra })).status).toBe(422);
+  }
+  expect(db.execute).not.toHaveBeenCalled();
+  expect(pending()).toEqual([]);
+});
+
+it('keeps a held session visible until a matching credit commits', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'missing' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect(pending()).toEqual([{ payment_id: 'payment-1' }]);
+  sql.exec(
+    "INSERT INTO live_checkout_sessions VALUES('missing','buyer','starter-test',unixepoch())"
+  );
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  expect(pending()).toEqual([]);
+  expect(balance()).toBe(27);
+});
+
+it('records a known pack in a mixed cart but never grants the cart', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const product_cart = [
+    { product_id: 'unrelated', quantity: 1 },
+    { product_id: 'pro-test', quantity: 2 },
+  ];
+  expect((await deliver('payment.succeeded', { metadata: {}, product_cart })).status).toBe(422);
+  expect(pending()).toEqual([{ payment_id: 'payment-1' }]);
+  expect(balance()).toBe(17);
+});
+
+it('does not acknowledge a failed review write and accepts redelivery for review', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.mocked(db.execute).mockRejectedValueOnce(new Error('write unavailable'));
+  await expect(deliver('payment.succeeded', { metadata: {} })).rejects.toThrow('write unavailable');
+  expect(pending()).toEqual([]);
+  expect((await deliver('payment.succeeded', { metadata: {} })).status).toBe(422);
+  expect(pending()).toHaveLength(1);
+  expect(balance()).toBe(17);
+});
+
+it('lists the oldest holds via the open index without scanning closed reviews', () => {
+  const plan = sql
+    .prepare(
+      'EXPLAIN QUERY PLAN SELECT payment_id FROM pending_pack_reviews ORDER BY first_seen, payment_id LIMIT 50'
+    )
+    .all();
+  expect(plan.map((row) => row.detail)).toContainEqual(
+    expect.stringContaining('open_pack_reviews')
+  );
 });
