@@ -5,6 +5,7 @@ import type * as CheckoutRoute from '@/app/api/checkout/route';
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   batch: vi.fn(),
+  save: vi.fn(),
   checkoutCreate: vi.fn(),
   dodoConstructor: vi.fn(),
 }));
@@ -21,7 +22,7 @@ vi.mock('@/lib/auth', () => ({
   }),
 }));
 
-vi.mock('@/lib/db', () => ({ db: { batch: mocks.batch } }));
+vi.mock('@/lib/db', () => ({ db: { batch: mocks.batch, execute: mocks.save } }));
 
 vi.mock('dodopayments', () => ({
   default: vi.fn(function DodoPayments(options: unknown) {
@@ -62,8 +63,12 @@ beforeEach(() => {
   vi.stubEnv('DODO_PRODUCT_BULK', 'prod_bulk');
   mocks.getSession.mockReset();
   mocks.batch.mockReset().mockResolvedValue([{}, {}, { rows: [{ ready: 1 }] }]);
+  mocks.save.mockReset().mockResolvedValue({ rowsAffected: 1 });
   mocks.checkoutCreate.mockReset();
-  mocks.checkoutCreate.mockResolvedValue({ checkout_url: 'https://checkout.example/session_1' });
+  mocks.checkoutCreate.mockResolvedValue({
+    session_id: 'session_1',
+    checkout_url: 'https://checkout.example/session_1',
+  });
   mocks.dodoConstructor.mockReset();
 });
 
@@ -265,6 +270,7 @@ describe('live checkout hold', () => {
     expect(mocks.dodoConstructor).not.toHaveBeenCalled();
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
 
+    expect(mocks.save).not.toHaveBeenCalled();
     vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'true');
     expect((await POST(makeReq({ packId }))).status).toBe(200);
     expect(mocks.checkoutCreate).toHaveBeenCalledWith(
@@ -272,9 +278,28 @@ describe('live checkout hold', () => {
         metadata: { user_id: 'buyer', rolepatch_mode: 'live_mode' },
       })
     );
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ['session_1', 'buyer', `prod_${packId}`] })
+    );
+    expect(mocks.save).toHaveBeenCalledOnce();
     vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'false');
     expect((await POST(makeReq({ packId }))).status).toBe(503);
     expect(mocks.batch).toHaveBeenCalledOnce();
     expect(mocks.checkoutCreate).toHaveBeenCalledOnce();
   });
+});
+
+it('withholds a live checkout URL when session identity cannot be saved', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'true');
+  mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+  const { POST } = await import('@/app/api/checkout/route');
+  mocks.checkoutCreate.mockResolvedValueOnce({ checkout_url: 'https://checkout.example/unbound' });
+  const missing = await POST(makeReq({ packId: 'starter' }));
+  expect(missing.status).toBe(502);
+  expect(mocks.save).not.toHaveBeenCalled();
+  mocks.save.mockRejectedValueOnce(new Error('db unavailable'));
+  const failed = await POST(makeReq({ packId: 'starter' }));
+  expect(failed.status).toBeGreaterThanOrEqual(500);
+  expect(await failed.text()).not.toContain('checkout.example');
 });

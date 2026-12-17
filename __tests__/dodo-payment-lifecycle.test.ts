@@ -29,6 +29,10 @@ beforeEach(() => {
   sql.exec(readFileSync('migrations/0001_initial_schema.sql', 'utf8'));
   sql.exec("INSERT INTO users (id, email) VALUES ('buyer', 'buyer@example.com')");
   sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('buyer', 17)");
+  sql.exec(readFileSync('migrations/0008_live_checkout_sessions.sql', 'utf8'));
+  sql.exec(
+    "INSERT INTO live_checkout_sessions(session_id,user_id,product_id) VALUES ('session-1','buyer','starter-test')"
+  );
   vi.mocked(db.execute).mockImplementation(async (statement) => {
     if (typeof statement === 'string') throw new Error('Expected bound SQL');
     const rows = sql.prepare(statement.sql).all(...(statement.args ?? []));
@@ -215,8 +219,7 @@ it.each([
   expect(balance()).toBe(17);
 });
 
-it('continues to fulfil a legacy signed checkout and a full refund with nullable amounts', async () => {
-  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+it('continues to fulfil a legacy sandbox checkout and a full refund with nullable amounts', async () => {
   expect((await deliver('payment.succeeded', { metadata: { user_id: 'buyer' } })).status).toBe(200);
   expect(balance()).toBe(27);
   expect((await deliver('refund.succeeded', { amount: null, currency: null })).status).toBe(200);
@@ -249,9 +252,13 @@ it('rejects a refund when the configured mode no longer matches the original che
 it('accepts new live-mode orders and rejects their replay into a test environment', async () => {
   vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
   const metadata = { user_id: 'buyer', rolepatch_mode: 'live_mode' };
-  expect((await deliver('payment.succeeded', { metadata })).status).toBe(200);
+  expect(
+    (await deliver('payment.succeeded', { metadata, checkout_session_id: 'session-1' })).status
+  ).toBe(200);
   vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
-  expect((await deliver('payment.succeeded', { metadata })).status).toBe(400);
+  expect(
+    (await deliver('payment.succeeded', { metadata, checkout_session_id: 'session-1' })).status
+  ).toBe(400);
   expect(balance()).toBe(27);
 });
 
@@ -326,11 +333,84 @@ it('settles and reverses signed in-flight orders while new live checkout is paus
   vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'false');
   const metadata = { user_id: 'buyer', rolepatch_mode: 'live_mode' };
   for (let i = 0; i < 2; i++) {
-    expect((await deliver('payment.succeeded', { metadata })).status).toBe(200);
+    expect(
+      (await deliver('payment.succeeded', { metadata, checkout_session_id: 'session-1' })).status
+    ).toBe(200);
     expect(balance()).toBe(27);
   }
   for (let i = 0; i < 2; i++) {
     expect((await deliver('refund.succeeded')).status).toBe(200);
     expect(balance()).toBe(17);
   }
+});
+
+const marked = { user_id: 'buyer', rolepatch_mode: 'live_mode' };
+it.each([
+  { metadata: {} },
+  { metadata: { user_id: 'buyer' }, checkout_session_id: 'session-1' },
+  { metadata: marked },
+  { metadata: { user_id: 'buyer' } },
+  { metadata: marked, checkout_session_id: 'unknown' },
+  {
+    metadata: marked,
+    checkout_session_id: 'session-1',
+    product_cart: [{ product_id: 'pro-test', quantity: 1 }],
+  },
+  { metadata: { ...marked, user_id: 'other' }, checkout_session_id: 'session-1' },
+])('holds unbound live payments for reconciliation without granting tokens %#', async (extra) => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.mocked(db.batch).mockClear();
+  const result = await deliver('payment.succeeded', extra);
+  expect(result.status).toBe(422);
+  expect(await result.text()).toContain('reconciliation');
+  expect(balance()).toBe(17);
+  expect(vi.mocked(db.batch)).not.toHaveBeenCalled();
+});
+
+it('allows only one live payment per checkout even under concurrent deliveries', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'session-1' };
+  const responses = await Promise.all(
+    ['a', 'b'].map((payment_id) => deliver('payment.succeeded', { ...order, payment_id }))
+  );
+  expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
+  expect(balance()).toBe(27);
+  expect(sql.prepare('SELECT count(*) AS n FROM payments').get().n).toBe(1);
+  expect(sql.prepare('SELECT count(*) AS n FROM live_checkout_claims').get().n).toBe(1);
+});
+
+it('bounds settlement work and never repeats a live credit batch on retry', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'session-1' };
+  vi.mocked(db.execute).mockClear();
+  vi.mocked(db.batch).mockClear();
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  expect(db.execute).toHaveBeenCalledOnce();
+  expect(db.batch).toHaveBeenCalledOnce();
+  expect(vi.mocked(db.batch).mock.calls[0][0]).toHaveLength(4);
+  const query = vi.mocked(db.execute).mock.calls[0][0];
+  if (typeof query === 'string') throw new Error('Expected session lookup');
+  const plan = sql.prepare(`EXPLAIN QUERY PLAN ${query.sql}`).all(...(query.args ?? []));
+  expect(plan.map((r) => r.detail)).toEqual([
+    expect.stringContaining('SEARCH s USING PRIMARY KEY'),
+    expect.stringContaining('SEARCH c USING PRIMARY KEY'),
+  ]);
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  expect(db.execute).toHaveBeenCalledTimes(2);
+  expect(db.batch).toHaveBeenCalledOnce();
+  expect(balance()).toBe(27);
+});
+
+it('rolls back a session claim with a failed credit and allows redelivery', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'session-1' };
+  sql.exec(
+    "CREATE TRIGGER fail_credit BEFORE INSERT ON token_transactions BEGIN SELECT RAISE(ABORT, 'fixture failure'); END"
+  );
+  await expect(deliver('payment.succeeded', order)).rejects.toThrow('fixture failure');
+  expect(balance()).toBe(17);
+  expect(sql.prepare('SELECT count(*) AS n FROM live_checkout_claims').get().n).toBe(0);
+  sql.exec('DROP TRIGGER fail_credit');
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  expect(balance()).toBe(27);
 });
