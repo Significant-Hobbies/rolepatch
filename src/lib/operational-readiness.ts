@@ -1,6 +1,6 @@
 import { DEFAULT_EMAIL_FROM, isEmailConfigured } from '@/lib/email';
 
-import { getDodoMode, getProductId } from '@/lib/token-config';
+import { getDodoMode, getProductId, isLiveCheckoutPaused } from '@/lib/token-config';
 
 export type OperationalReadinessStatus = 'ready' | 'needs_setup' | 'code_ready';
 
@@ -147,7 +147,9 @@ export async function getOperationalReadiness(
     configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY') &&
     getDodoMode(env.DODO_PAYMENTS_ENVIRONMENT) !== null &&
     ['starter', 'pro', 'bulk'].every((pack) => getProductId(pack, env) !== null);
+  const salesPaused = isLiveCheckoutPaused(env);
   const dodoCheckoutReady =
+    !salesPaused &&
     dodoWebhookReady &&
     configured(env, 'DODO_PAYMENTS_API_KEY') &&
     configured(env, 'DODO_PAYMENTS_RETURN_URL');
@@ -221,12 +223,16 @@ export async function getOperationalReadiness(
         id: 'payment-checkout',
         label: 'Payment checkout',
         status: dodoCheckoutReady ? 'ready' : 'needs_setup',
-        detail: dodoCheckoutReady
-          ? 'Dodo checkout API, webhook verification, return URL, and token product IDs are configured.'
-          : 'Dodo checkout needs a test or live mode, API key, webhook verification, return URL, and unique pack IDs.',
-        nextStep: dodoCheckoutReady
-          ? undefined
-          : 'Configure DODO_PAYMENTS_ENVIRONMENT, DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
+        detail: salesPaused
+          ? 'Live checkout is paused. Signed deliveries are handled separately.'
+          : dodoCheckoutReady
+            ? 'Dodo checkout API, webhook verification, return URL, and token product IDs are configured.'
+            : 'Dodo checkout needs a test or live mode, API key, webhook verification, return URL, and unique pack IDs.',
+        nextStep: salesPaused
+          ? 'Keep DODO_LIVE_CHECKOUT_ENABLED off until the live sales release is approved.'
+          : dodoCheckoutReady
+            ? undefined
+            : 'Configure DODO_PAYMENTS_ENVIRONMENT, DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
       },
       {
         id: 'payment-webhook',
