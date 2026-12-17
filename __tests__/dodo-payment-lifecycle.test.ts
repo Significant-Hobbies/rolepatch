@@ -12,6 +12,8 @@ import { db } from '@/lib/db';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 const signingKey = Buffer.from('local-dodo-test-fixture').toString('base64');
 let sql: InstanceType<typeof DatabaseSync>;
+const alert = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/ping', () => ({ ping: alert }));
 const headers = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/auth-utils', () => ({ getCurrentUserId: vi.fn() }));
@@ -20,6 +22,7 @@ vi.mock('next/headers', () => ({ headers }));
 vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(), batch: vi.fn() } }));
 
 beforeEach(() => {
+  alert.mockReset().mockResolvedValue(true);
   vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', signingKey);
   vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
   vi.stubEnv('DODO_PRODUCT_PRO', 'pro-test');
@@ -30,6 +33,7 @@ beforeEach(() => {
   sql.exec("INSERT INTO users (id, email) VALUES ('buyer', 'buyer@example.com')");
   sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('buyer', 17)");
   sql.exec(readFileSync('migrations/0008_live_checkout_sessions.sql', 'utf8'));
+  sql.exec(readFileSync('migrations/0009_pack_reviews.sql', 'utf8'));
   sql.exec(
     "INSERT INTO live_checkout_sessions(session_id,user_id,product_id) VALUES ('session-1','buyer','starter-test')"
   );
@@ -374,6 +378,7 @@ it('allows only one live payment per checkout even under concurrent deliveries',
     ['a', 'b'].map((payment_id) => deliver('payment.succeeded', { ...order, payment_id }))
   );
   expect(responses.map((r) => r.status).sort()).toEqual([200, 422]);
+  expect(pending()).toHaveLength(1);
   expect(balance()).toBe(27);
   expect(sql.prepare('SELECT count(*) AS n FROM payments').get().n).toBe(1);
   expect(sql.prepare('SELECT count(*) AS n FROM live_checkout_claims').get().n).toBe(1);
@@ -413,4 +418,151 @@ it('rolls back a session claim with a failed credit and allows redelivery', asyn
   sql.exec('DROP TRIGGER fail_credit');
   expect((await deliver('payment.succeeded', order)).status).toBe(200);
   expect(balance()).toBe(27);
+});
+
+function pending() {
+  return sql.prepare('SELECT payment_id FROM pending_pack_reviews').all();
+}
+
+it('records one private review for a paid direct link across signed retries', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = {
+    metadata: {},
+    payment_id: 'pay_direct',
+    customer: { email: 'private@example.com' },
+  };
+  vi.mocked(db.execute).mockClear();
+  for (let i = 0; i < 2; i++) {
+    expect((await deliver('payment.succeeded', order)).status).toBe(422);
+    expect(sql.prepare('SELECT changes() AS n').get().n).toBe(i === 0 ? 1 : 0);
+  }
+  expect(db.execute).toHaveBeenCalledTimes(3);
+  expect(alert.mock.calls).toEqual([
+    ['payment.unmatched', { level: 'error', title: 'Review uncredited RolePatch payment' }],
+  ]);
+  expect(pending()).toEqual([{ payment_id: 'pay_direct' }]);
+  const record = sql.prepare('SELECT * FROM pack_reviews').get();
+  expect(Object.keys(record).sort()).toEqual([
+    'amount_minor',
+    'currency',
+    'first_seen',
+    'payment_id',
+    'refunded_at',
+  ]);
+  expect(record.refunded_at).toBeNull();
+  expect(balance()).toBe(17);
+  expect((await deliver('refund.succeeded', { payment_id: 'pay_direct' })).status).toBe(200);
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  expect(pending()).toEqual([]);
+});
+
+it('never queues unrelated products, invalid IDs or unsuccessful orders', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.mocked(db.execute).mockClear();
+  for (const extra of [
+    { product_cart: [{ product_id: 'other', quantity: 1 }] },
+    { payment_id: '' },
+    { status: 'failed' },
+    { payment_id: 'x'.repeat(257) },
+  ]) {
+    expect((await deliver('payment.succeeded', { metadata: {}, ...extra })).status).toBe(422);
+  }
+  expect(db.execute).not.toHaveBeenCalled();
+  expect(pending()).toEqual([]);
+});
+
+it('keeps a held session visible until a matching credit commits', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'missing' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect(pending()).toEqual([{ payment_id: 'payment-1' }]);
+  sql.exec(
+    "INSERT INTO live_checkout_sessions VALUES('missing','buyer','starter-test',unixepoch())"
+  );
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  expect(pending()).toEqual([]);
+  expect(balance()).toBe(27);
+});
+
+it('records a known pack in a mixed cart but never grants the cart', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const product_cart = [
+    { product_id: 'unrelated', quantity: 1 },
+    { product_id: 'pro-test', quantity: 2 },
+  ];
+  expect((await deliver('payment.succeeded', { metadata: {}, product_cart })).status).toBe(422);
+  expect(pending()).toEqual([{ payment_id: 'payment-1' }]);
+  expect(balance()).toBe(17);
+});
+
+it('does not acknowledge a failed review write and accepts redelivery for review', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.mocked(db.execute).mockRejectedValueOnce(new Error('write unavailable'));
+  await expect(deliver('payment.succeeded', { metadata: {} })).rejects.toThrow('write unavailable');
+  expect(pending()).toEqual([]);
+  expect((await deliver('payment.succeeded', { metadata: {} })).status).toBe(422);
+  expect(pending()).toHaveLength(1);
+  expect(balance()).toBe(17);
+});
+
+it('lists the oldest holds via the open index without scanning closed reviews', () => {
+  const plan = sql
+    .prepare(
+      'EXPLAIN QUERY PLAN SELECT payment_id FROM pending_pack_reviews ORDER BY first_seen, payment_id LIMIT 50'
+    )
+    .all();
+  expect(plan.map((row) => row.detail)).toContainEqual(
+    expect.stringContaining('open_pack_reviews')
+  );
+});
+
+it('does not credit a refunded hold even if the matching session appears later', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'late' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  sql.exec("INSERT INTO live_checkout_sessions VALUES('late','buyer','starter-test',unixepoch())");
+  await deliver('payment.succeeded', order);
+  expect(balance()).toBe(17);
+  expect(sql.prepare('SELECT COUNT(*) AS n FROM payments').get().n).toBe(0);
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  expect(pending()).toEqual([]);
+});
+
+it.each([
+  { amount: 100 },
+  { currency: 'EUR' },
+  { amount: undefined },
+  { currency: undefined },
+  { is_partial: true },
+  { metadata: { rolepatch_mode: 'test_mode' } },
+])('leaves an inconsistent refund open %#', async (extra) => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  await deliver('payment.succeeded', { metadata: {} });
+  expect((await deliver('refund.succeeded', extra)).status).toBeGreaterThanOrEqual(400);
+  expect(pending()).toHaveLength(1);
+  expect(balance()).toBe(17);
+});
+
+it('keeps the review when notification fails and closes once on concurrent full refunds', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  alert.mockRejectedValueOnce(new Error('unreachable'));
+  expect((await deliver('payment.succeeded', { metadata: {} })).status).toBe(422);
+  expect(pending()).toHaveLength(1);
+  const replies = await Promise.all([deliver('refund.succeeded'), deliver('refund.succeeded')]);
+  expect(replies.map((r) => r.status)).toEqual([200, 200]);
+  expect(pending()).toEqual([]);
+  expect(balance()).toBe(17);
+  expect(alert).toHaveBeenCalledOnce();
+});
+
+it('does not alert or close a hold as uncredited after a real grant', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  expect(
+    (await deliver('payment.succeeded', { metadata: marked, checkout_session_id: 'session-1' }))
+      .status
+  ).toBe(200);
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  expect(alert).not.toHaveBeenCalled();
+  expect(balance()).toBe(17);
 });
