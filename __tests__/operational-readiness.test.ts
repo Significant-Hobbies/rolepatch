@@ -127,3 +127,26 @@ describe('operational readiness', () => {
     expect(item?.detail).toMatch(/development AI fallback/i);
   });
 });
+
+it('keeps webhook readiness independent of the live sales hold', async () => {
+  for (const enabled of [undefined, 'false', 'true']) {
+    const result = await getOperationalReadiness({
+      browserBindingDetected: false,
+      knowledgebaseBindingDetected: false,
+      env: {
+        DODO_PAYMENTS_ENVIRONMENT: 'live_mode',
+        DODO_LIVE_CHECKOUT_ENABLED: enabled,
+        DODO_PAYMENTS_API_KEY: 'fixture',
+        DODO_PAYMENTS_WEBHOOK_KEY: 'fixture',
+        DODO_PAYMENTS_RETURN_URL: 'https://rolepatch.com/pricing',
+        DODO_PRODUCT_STARTER: 'starter',
+        DODO_PRODUCT_PRO: 'pro',
+        DODO_PRODUCT_BULK: 'bulk',
+      },
+    });
+    expect(result.items.find((i) => i.id === 'payment-webhook')?.status).toBe('ready');
+    const checkout = result.items.find((i) => i.id === 'payment-checkout');
+    expect(checkout?.status).toBe(enabled === 'true' ? 'ready' : 'needs_setup');
+    if (enabled !== 'true') expect(checkout?.detail).toContain('paused');
+  }
+});
