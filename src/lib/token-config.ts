@@ -16,6 +16,11 @@ export function getDodoMode(mode: string | undefined) {
   return mode === 'test_mode' || mode === 'live_mode' ? mode : null;
 }
 
+// Only gate new purchases. Signed deliveries and refunds can arrive after a pause.
+export function isLiveCheckoutPaused(env: Record<string, string | undefined>) {
+  return env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode' && env.DODO_LIVE_CHECKOUT_ENABLED !== 'true';
+}
+
 export function isTokenPack(packId: string) {
   return TOKEN_PACKS.some((pack) => pack.id === packId);
 }

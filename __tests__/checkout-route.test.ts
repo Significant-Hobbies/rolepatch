@@ -249,3 +249,32 @@ describe('POST /api/checkout', () => {
     expect(json.error).not.toContain('503');
   });
 });
+
+describe('live checkout hold', () => {
+  it.each(['starter', 'pro', 'bulk'])('requires exact server approval for %s', async (packId) => {
+    vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+    mocks.getSession.mockResolvedValue({ user: { id: 'buyer', email: 'buyer@example.com' } });
+    const { POST } = await import('@/app/api/checkout/route');
+    for (const value of [undefined, '', 'false', '1', 'TRUE', ' true ']) {
+      vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', value);
+      const res = await POST(makeReq({ packId, DODO_LIVE_CHECKOUT_ENABLED: 'true' }));
+      expect(res.status).toBe(503);
+      expect((await res.json()).detail).toEqual({ reason: 'not_configured', retryable: false });
+    }
+    expect(mocks.batch).not.toHaveBeenCalled();
+    expect(mocks.dodoConstructor).not.toHaveBeenCalled();
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+
+    vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'true');
+    expect((await POST(makeReq({ packId }))).status).toBe(200);
+    expect(mocks.checkoutCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { user_id: 'buyer', rolepatch_mode: 'live_mode' },
+      })
+    );
+    vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'false');
+    expect((await POST(makeReq({ packId }))).status).toBe(503);
+    expect(mocks.batch).toHaveBeenCalledOnce();
+    expect(mocks.checkoutCreate).toHaveBeenCalledOnce();
+  });
+});
