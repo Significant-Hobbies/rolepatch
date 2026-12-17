@@ -289,6 +289,9 @@ export async function runAstroInlineCss() {
   // Shared Base has no deferral controls. Retain its exact footer handler and
   // script attributes, but keep these downloads out of the hero's request window.
   html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/g, (tag, attributes, body) => {
+    // Keep the low-priority tracker deferred by the browser. Waiting for
+    // window idle loses the first action when a visitor follows a link.
+    if (/\bdata-home-tracker\b/.test(attributes)) return tag;
     const external = /\bsrc="[^"]+"/.test(attributes);
     const footer = body.includes('const api = "https://api.sassmaker.com"');
     if (!external && !footer) return tag;
@@ -321,6 +324,10 @@ export async function runAstroInlineCss() {
     .replace(/(?=<section[^>]*id="proof")/, `<style>${layout}</style>`)
     .replace('<link rel="preload"', `${preload}<link rel="preload"`)
     .replace('</head>', `<style>${critical}${cloak}</style>${links}</head>`);
+  const trackers = result.match(/<script\b[^>]*src="https:\/\/health\.sassmaker\.com\/tracker\.js"[^>]*>/g);
+  if (trackers?.length !== 1 || !/\bdefer\b/.test(trackers[0]) || trackers[0].includes('data-after-load')) {
+    throw new Error('Expected one deferred App Health tracker before idle');
+  }
   if (Buffer.byteLength(result.split('</head>')[0]) >= 40_000) {
     throw new Error(
       `Home head exceeds the 40 KB critical-CSS budget: ${Buffer.byteLength(result.split('</head>')[0])} bytes (${critical.length} CSS)`
