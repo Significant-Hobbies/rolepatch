@@ -2,6 +2,7 @@
 
 import { AtsCheckPageView } from './page-view';
 
+import { countResumeWords } from '@/lib/resume-text-counts';
 import { useMemo, useState } from 'react';
 
 interface Finding {
@@ -13,27 +14,27 @@ interface Finding {
 function analyze(text: string): { score: number; findings: Finding[] } {
   const findings: Finding[] = [];
   const t = text.trim();
-  const words = t.split(/\s+/).filter(Boolean);
+  const words = countResumeWords(t);
   const lines = t.split(/\n/);
 
   // 1. Length sanity — most one-pager resumes are 350-900 words.
-  if (words.length < 200) {
+  if (words < 200) {
     findings.push({
       severity: 'warn',
       label: 'Too short',
-      detail: `Only ${words.length} words — most readable resumes land in 400–900 words.`,
+      detail: `Only ${words} words — most readable resumes land in 400–900 words.`,
     });
-  } else if (words.length > 1300) {
+  } else if (words > 1300) {
     findings.push({
       severity: 'warn',
       label: 'Probably too long',
-      detail: `${words.length} words. ATS happily ingests long text, but recruiters skim — trim to under 1000 if you can.`,
+      detail: `${words} words. ATS happily ingests long text, but recruiters skim — trim to under 1000 if you can.`,
     });
   } else {
     findings.push({
       severity: 'good',
       label: 'Word count looks sane',
-      detail: `${words.length} words.`,
+      detail: `${words} words.`,
     });
   }
 
