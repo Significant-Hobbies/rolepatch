@@ -12,6 +12,8 @@ import { db } from '@/lib/db';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 const signingKey = Buffer.from('local-dodo-test-fixture').toString('base64');
 let sql: InstanceType<typeof DatabaseSync>;
+const alert = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/ping', () => ({ ping: alert }));
 const headers = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/auth-utils', () => ({ getCurrentUserId: vi.fn() }));
@@ -20,6 +22,7 @@ vi.mock('next/headers', () => ({ headers }));
 vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(), batch: vi.fn() } }));
 
 beforeEach(() => {
+  alert.mockReset().mockResolvedValue(true);
   vi.stubEnv('DODO_PAYMENTS_WEBHOOK_KEY', signingKey);
   vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
   vi.stubEnv('DODO_PRODUCT_PRO', 'pro-test');
@@ -433,14 +436,23 @@ it('records one private review for a paid direct link across signed retries', as
     expect((await deliver('payment.succeeded', order)).status).toBe(422);
     expect(sql.prepare('SELECT changes() AS n').get().n).toBe(i === 0 ? 1 : 0);
   }
-  expect(db.execute).toHaveBeenCalledTimes(2);
+  expect(db.execute).toHaveBeenCalledTimes(3);
+  expect(alert.mock.calls).toEqual([
+    ['payment.unmatched', { level: 'error', title: 'Review uncredited RolePatch payment' }],
+  ]);
   expect(pending()).toEqual([{ payment_id: 'pay_direct' }]);
   const record = sql.prepare('SELECT * FROM pack_reviews').get();
-  expect(Object.keys(record).sort()).toEqual(['first_seen', 'payment_id', 'reviewed_at']);
-  expect(record.reviewed_at).toBeNull();
+  expect(Object.keys(record).sort()).toEqual([
+    'amount_minor',
+    'currency',
+    'first_seen',
+    'payment_id',
+    'refunded_at',
+  ]);
+  expect(record.refunded_at).toBeNull();
   expect(balance()).toBe(17);
-  sql.exec("UPDATE pack_reviews SET reviewed_at=unixepoch() WHERE payment_id='pay_direct'");
-  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect((await deliver('refund.succeeded', { payment_id: 'pay_direct' })).status).toBe(200);
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
   expect(pending()).toEqual([]);
 });
 
@@ -502,4 +514,55 @@ it('lists the oldest holds via the open index without scanning closed reviews', 
   expect(plan.map((row) => row.detail)).toContainEqual(
     expect.stringContaining('open_pack_reviews')
   );
+});
+
+it('does not credit a refunded hold even if the matching session appears later', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'late' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  sql.exec("INSERT INTO live_checkout_sessions VALUES('late','buyer','starter-test',unixepoch())");
+  await deliver('payment.succeeded', order);
+  expect(balance()).toBe(17);
+  expect(sql.prepare('SELECT COUNT(*) AS n FROM payments').get().n).toBe(0);
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  expect(pending()).toEqual([]);
+});
+
+it.each([
+  { amount: 100 },
+  { currency: 'EUR' },
+  { amount: undefined },
+  { currency: undefined },
+  { is_partial: true },
+  { metadata: { rolepatch_mode: 'test_mode' } },
+])('leaves an inconsistent refund open %#', async (extra) => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  await deliver('payment.succeeded', { metadata: {} });
+  expect((await deliver('refund.succeeded', extra)).status).toBeGreaterThanOrEqual(400);
+  expect(pending()).toHaveLength(1);
+  expect(balance()).toBe(17);
+});
+
+it('keeps the review when notification fails and closes once on concurrent full refunds', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  alert.mockRejectedValueOnce(new Error('unreachable'));
+  expect((await deliver('payment.succeeded', { metadata: {} })).status).toBe(422);
+  expect(pending()).toHaveLength(1);
+  const replies = await Promise.all([deliver('refund.succeeded'), deliver('refund.succeeded')]);
+  expect(replies.map((r) => r.status)).toEqual([200, 200]);
+  expect(pending()).toEqual([]);
+  expect(balance()).toBe(17);
+  expect(alert).toHaveBeenCalledOnce();
+});
+
+it('does not alert or close a hold as uncredited after a real grant', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  expect(
+    (await deliver('payment.succeeded', { metadata: marked, checkout_session_id: 'session-1' }))
+      .status
+  ).toBe(200);
+  expect((await deliver('refund.succeeded')).status).toBe(200);
+  expect(alert).not.toHaveBeenCalled();
+  expect(balance()).toBe(17);
 });

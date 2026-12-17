@@ -5,7 +5,13 @@ import { v4 as uuid } from 'uuid';
 import { db } from '@/lib/db';
 import { isRecord, matchesCheckoutMode, parsePackPayment, parseRefund } from '@/lib/dodo-events';
 
-import { checkLiveClaim, holdPackPayment, liveSession } from '@/lib/live-checkout';
+import {
+  checkLiveClaim,
+  confirmHeldRefund,
+  holdPackPayment,
+  liveSession,
+  refundedHold,
+} from '@/lib/live-checkout';
 import { getDodoMode } from '@/lib/token-config';
 
 export async function POST(request: Request) {
@@ -99,6 +105,7 @@ export async function POST(request: Request) {
       if (sessionId) {
         const decision = await checkLiveClaim(sessionId, grant);
         if (decision) return decision;
+        if (await refundedHold(paymentId)) return new Response('Already refunded');
         throw error;
       }
       const committed = await db.execute(paymentById);
@@ -126,6 +133,12 @@ export async function POST(request: Request) {
     const status = payment.rows[0]?.status;
     if (status === 'refunded') return new Response('Already processed', { status: 200 });
     if (status !== 'completed') {
+      if (
+        !payment.rows.length &&
+        process.env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode' &&
+        (await confirmHeldRefund(refund))
+      )
+        return new Response('Held payment refunded');
       return new Response('Payment has not settled yet', { status: 503 });
     }
 
