@@ -1,5 +1,6 @@
 import { Textarea } from '@saas-maker/ui/components/textarea';
 import Link from 'next/link';
+import { JobComparison } from '../job-comparison';
 import type { useAtsCheckPageSourceState } from './page-state';
 
 export function AtsCheckPageView(view: ReturnType<typeof useAtsCheckPageSourceState>) {
@@ -18,6 +19,8 @@ export function AtsCheckPageView(view: ReturnType<typeof useAtsCheckPageSourceSt
       </p>
 
       <Textarea
+        data-clarity-mask=""
+        aria-label="Text to check"
         value={view.text}
         onChange={(e) => view.setText(e.target.value)}
         placeholder="# Jane Doe&#10;jane@example.com · +1 555 123 4567 · linkedin.com/in/jane&#10;&#10;## Experience&#10;### Staff Engineer · Acme · 2022 – present&#10;- Led migration cutting p99 latency by 40%..."
@@ -57,16 +60,9 @@ export function AtsCheckPageView(view: ReturnType<typeof useAtsCheckPageSourceSt
           </ul>
         </section>
       )}
-      <p className="mt-8 text-sm leading-6 text-[var(--muted-foreground)]">
-        <a
-          href="/tools/keywords"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground underline underline-offset-2"
-        >
-          Compare your resume with a job description
-        </a>{' '}
-        in a new tab. Paste both texts there to check keyword coverage. For more checks, follow the{' '}
+      <JobComparison resume={view.text} />
+      <p className="mt-4 text-sm leading-6 text-[var(--muted-foreground)]">
+        For more checks, follow the{' '}
         <Link href="/tools" className="text-foreground underline underline-offset-2">
           complete resume review path
         </Link>{' '}

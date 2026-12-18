@@ -1,5 +1,6 @@
 import { Textarea } from '@saas-maker/ui/components/textarea';
 import Link from 'next/link';
+import { JobComparison } from '../job-comparison';
 import type { useWordCountPageSourceState } from './page-state';
 
 function formatSeconds(s: number): string {
@@ -36,6 +37,8 @@ export function WordCountPageView(view: ReturnType<typeof useWordCountPageSource
       </p>
 
       <Textarea
+        data-clarity-mask=""
+        aria-label="Text to check"
         value={view.text}
         onChange={(e) => view.setText(e.target.value)}
         placeholder="Paste text here…"
@@ -58,17 +61,7 @@ export function WordCountPageView(view: ReturnType<typeof useWordCountPageSource
           />
         </section>
       )}
-      <p className="mt-8 text-sm leading-6 text-[var(--muted-foreground)]">
-        <a
-          href="/tools/keywords"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground underline underline-offset-2"
-        >
-          Compare your resume with a job description
-        </a>{' '}
-        in a new tab. Paste both texts there to check keyword coverage.
-      </p>
+      <JobComparison resume={view.text} />
     </main>
   );
 }
