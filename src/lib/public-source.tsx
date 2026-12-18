@@ -25,7 +25,7 @@ import { DiffToolPageView } from '@/app/tools/diff/page-view';
 import { KeywordsToolPageView } from '@/app/tools/keywords/page-view';
 import { AtsCheckPageView } from '@/app/tools/ats-check/page-view';
 import { BulletCheckPageView } from '@/app/tools/bullet-check/page-view';
-import { PLACEHOLDER, analyzeBullet } from '@/app/tools/bullet-check/analysis';
+import { PLACEHOLDER, analyzeBullets } from '@/app/tools/bullet-check/analysis';
 import { WordCountPageView } from '@/app/tools/word-count/page-view';
 import { SnippetsPageView } from '@/app/tools/snippets/page-view';
 import {
@@ -47,10 +47,7 @@ import { publicEditorialMarkdown } from './public-editorial-source';
 const origin = 'https://rolepatch.com';
 const noop = () => {};
 const asyncNoop = async () => {};
-const bullets = PLACEHOLDER.split(/\n+/)
-  .map((line) => line.replace(/^[-•*\s]+/, '').trim())
-  .filter(Boolean)
-  .map(analyzeBullet);
+const bullets = analyzeBullets(PLACEHOLDER);
 const toolNodes: Record<string, () => ReactNode> = {
   '/tools/diff': () => (
     <DiffToolPageView
