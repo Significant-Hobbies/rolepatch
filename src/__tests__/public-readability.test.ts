@@ -10,6 +10,14 @@ const origin = 'https://rolepatch.com';
 const serve = (path: string, init?: RequestInit) =>
   handleRolePatchAgentRoutes(new Request(origin + path, init), publicSourceMarkdown);
 describe('source-backed public readability', () => {
+  it('describes job comparison without exposing interactive controls in Markdown', () => {
+    for (const tool of ['/tools/ats-check', '/tools/word-count']) {
+      const markdown = publicSourceMarkdown(tool);
+      expect(markdown).toContain('check it against a job on this page');
+      expect(markdown).toContain('/tools/keywords');
+      expect(markdown).not.toContain('Clear job');
+    }
+  });
   it('preserves complete authored article bodies and anonymous source copy', () => {
     for (const post of blogPosts)
       expect(publicSourceMarkdown(`/blog/${post.slug}`)).toContain(
