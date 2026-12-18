@@ -15,6 +15,12 @@ describe('source-backed public readability', () => {
       expect(publicSourceMarkdown(`/blog/${post.slug}`)).toContain(
         absoluteMarkdownLinks(post.content, `${origin}/blog/${post.slug}`)
       );
+    for (const tool of ['/tools/ats-check', '/tools/word-count']) {
+      const markdown = publicSourceMarkdown(tool);
+      expect(markdown).toContain('check it against a job on this page');
+      expect(markdown).toContain('/tools/keywords');
+      expect(markdown).not.toContain('Clear job');
+    }
     expect(publicSourceMarkdown('/pricing')).toContain('$30');
     expect(publicSourceMarkdown('/proof')).toContain('No proof evidence yet');
     expect(publicSourceMarkdown('/tools/bullet-check')).toContain('analyzed');

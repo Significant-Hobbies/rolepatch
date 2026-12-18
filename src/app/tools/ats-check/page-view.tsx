@@ -60,7 +60,19 @@ export function AtsCheckPageView(view: ReturnType<typeof useAtsCheckPageSourceSt
           </ul>
         </section>
       )}
-      <JobComparison resume={view.text} />
+      {view.text.trim() && <JobComparison resume={view.text} />}
+      <p className="mt-6 text-sm leading-6 text-[var(--muted-foreground)]">
+        {!view.text.trim() && 'Enter text above to check it against a job on this page. '}
+        <a
+          href="/tools/keywords"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-foreground underline underline-offset-2"
+        >
+          Compare your resume with a job description
+        </a>{' '}
+        in a separate tab to start with blank fields.
+      </p>
       <p className="mt-4 text-sm leading-6 text-[var(--muted-foreground)]">
         For more checks, follow the{' '}
         <Link href="/tools" className="text-foreground underline underline-offset-2">

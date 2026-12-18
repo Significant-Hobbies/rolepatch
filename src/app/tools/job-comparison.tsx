@@ -30,7 +30,7 @@ function Matches({ result }: { result: ATSResult }) {
   );
 }
 
-function CompareJob({ resume }: { resume: string }) {
+export function JobComparison({ resume }: { resume: string }) {
   const [open, setOpen] = useState(false);
   const [job, setJob] = useState('');
   const [last, setLast] = useState<{ text: string; result: ATSResult } | null>(null);
@@ -90,24 +90,5 @@ function CompareJob({ resume }: { resume: string }) {
         <div role="status">{last?.text === resume && <Matches result={last.result} />}</div>
       </div>
     </section>
-  );
-}
-
-export function JobComparison({ resume }: { resume: string }) {
-  return (
-    <>
-      {resume.trim() && <CompareJob resume={resume} />}
-      <p className="mt-6 text-sm leading-6 text-[var(--muted-foreground)]">
-        <a
-          href="/tools/keywords"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground underline underline-offset-2"
-        >
-          Compare your resume with a job description
-        </a>{' '}
-        in a separate tab to start with blank fields.
-      </p>
-    </>
   );
 }
