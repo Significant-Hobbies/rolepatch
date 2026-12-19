@@ -70,8 +70,8 @@ export function PublicPricingView({
           {purchaseMode ? 'Get Tokens' : 'Token pricing'}
         </h1>
         <p className="text-[var(--muted-foreground)] mt-3">
-          New accounts start with 3 free tokens. You can check keywords and tailor a resume as a
-          guest without spending account tokens.
+          Check keywords free without signing in. Sign in to tailor your resume with AI. New
+          accounts start with 3 free tokens.
         </p>
       </div>
 

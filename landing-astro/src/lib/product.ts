@@ -13,7 +13,7 @@ export const PRODUCT_FAQS = [
   },
   {
     q: 'Can I use RolePatch without signing in?',
-    a: 'Yes. You can tailor a resume as a guest without spending account tokens. AI processes the text you submit. Guest drafts are stored in this browser. Clearing browser storage removes them.',
+    a: 'Yes. The free browser tools work without signing in. Sign in with Google to tailor your resume using AI and save drafts. New accounts start with 3 free tokens.',
   },
   {
     q: 'What is free, and what uses tokens?',
@@ -29,7 +29,7 @@ export const PRODUCT_FAQS = [
   },
   {
     q: 'Where is my data stored?',
-    a: 'Guest records stay in localStorage in the current browser except when a requested AI operation needs server processing. Signed-in records use the user-scoped Cloudflare D1 path. Payment checkout uses Dodo Payments when provider configuration is available, and product analytics uses PostHog under the published privacy policy.',
+    a: 'The free browser tools process the text you enter locally. Saved snippets use localStorage in the current browser. Signed-in records use the user-scoped Cloudflare D1 path, and requested AI operations process submitted text on the server. Payment checkout uses Dodo Payments when provider configuration is available, and product analytics uses PostHog under the published privacy policy.',
   },
   {
     q: 'What is the current product state?',

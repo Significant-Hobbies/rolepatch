@@ -29,6 +29,14 @@ describe('source-backed public readability', () => {
     expect(publicSourceMarkdown('/')).toContain('PDF · DOCX · Markdown');
     expect(publicSourceMarkdown('/')).toContain('One base resume. One specific role.');
   });
+  it('describes guest browser tools and signed-in AI tailoring consistently', () => {
+    for (const path of ['/', '/faq', '/pricing']) {
+      const markdown = publicSourceMarkdown(path);
+      expect(markdown).toContain('without signing in');
+      expect(markdown).toMatch(/sign in[^.]*tailor/i);
+      expect(markdown).not.toMatch(/tailor[^.]*as a guest/i);
+    }
+  });
   it('never reads saved browser state or includes personal workspace routes', async () => {
     localStorage.setItem('resume-tailor-snippets', JSON.stringify([{ body: 'PRIVATE_CANARY' }]));
     for (const surface of PUBLIC_SURFACES)

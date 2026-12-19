@@ -29,12 +29,12 @@ export function PublicFaq() {
             <div>
               <h2>Bring the job. Keep the claims yours.</h2>
               <p>
-                Start with a guest workspace, then decide whether account-backed persistence belongs
-                in your search.
+                Try the free browser tools without signing in. Sign in to tailor a resume and save
+                your drafts.
               </p>
             </div>
             <a href="/resume-builder" className="primary-action">
-              Open RolePatch <span aria-hidden="true">↗</span>
+              Sign in to tailor a resume <span aria-hidden="true">↗</span>
             </a>
           </div>
         </div>
