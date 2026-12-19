@@ -55,16 +55,20 @@ export function PaymentStatus({ payment }: { payment?: Payment }) {
 
 export function PublicPricingView({
   balance,
+  purchaseMode,
   payment,
 }: {
   balance: number | null;
+  purchaseMode?: 'live_mode' | 'test_mode' | null;
   payment?: Payment;
 }) {
   'use no memo';
   return (
     <main className="performance-page max-w-4xl mx-auto px-6 py-16">
       <div className="text-center mb-12">
-        <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground">Get Tokens</h1>
+        <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground">
+          {purchaseMode ? 'Get Tokens' : 'Token pricing'}
+        </h1>
         <p className="text-[var(--muted-foreground)] mt-3">
           Check keywords free without signing in. Sign in to tailor your resume with AI. New
           accounts start with 3 free tokens.
@@ -73,6 +77,7 @@ export function PublicPricingView({
 
       <PaymentStatus payment={payment} />
       <PricingCards
+        purchaseMode={purchaseMode}
         balance={balance}
         paymentVerified={payment?.state === 'completed'}
         resumeUnconfirmed={payment?.state === 'sign-in' && payment.unconfirmed}

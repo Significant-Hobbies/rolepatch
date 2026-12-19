@@ -17,6 +17,7 @@ describe('source-backed public readability', () => {
       );
     const pricing = publicSourceMarkdown('/pricing');
     expect(pricing).toContain('$30');
+    expect(pricing).toContain('Check resume keywords for free');
     expect(pricing).toContain('New accounts start with 3 free tokens');
     expect(pricing).not.toContain('tokens remaining');
     expect(pricing).toContain('skills roadmaps');
