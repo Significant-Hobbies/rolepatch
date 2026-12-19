@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import KeywordsToolPage from '@/app/tools/keywords/page';
 import { calculateATSScore } from '@/lib/ats-score';
@@ -36,6 +36,7 @@ describe('public keyword coverage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Kubernetes');
     expect(screen.getByText('kubernetes')).toBeInTheDocument();
     expect(screen.getByText('docker')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Download revised resume/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear example' }));
     expect(screen.getByLabelText('Your Resume')).toHaveValue('');
     expect(screen.getByLabelText('Job Description')).toHaveValue('');
@@ -101,6 +102,69 @@ describe('revising a resume for one job', () => {
     expect(job).toHaveValue('');
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+  });
+
+  it('downloads the exact current revised resume only while the comparison is current', async () => {
+    const { resume, job } = analyze();
+    const downloadName = /Download revised resume/;
+    const revised = '  # José 李 — Python\n\nBuilt SQL reports 🚀  ';
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Revise my resume' }));
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
+    fireEvent.change(resume, { target: { value: revised } });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare revision' }));
+
+    const createObjectURL = vi.fn((_blob: Blob | MediaSource) => 'blob:resume');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static override createObjectURL = createObjectURL;
+        static override revokeObjectURL = revokeObjectURL;
+      }
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      expect(this.download).toBe('revised-resume.txt');
+      expect(this.href).toBe('blob:resume');
+      expect(this.isConnected).toBe(true);
+    });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: downloadName }));
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      const blob = createObjectURL.mock.calls[0][0] as Blob;
+      expect(blob.type).toBe('text/plain;charset=utf-8');
+      const content = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(blob);
+      });
+      expect(content).toBe(revised);
+      expect(document.querySelector('a[download]')).toBeNull();
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:resume'), {
+        timeout: 2500,
+      });
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+
+    fireEvent.change(resume, { target: { value: `${revised} changed` } });
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare revision' }));
+    expect(screen.getByRole('button', { name: downloadName })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Revise again' }));
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare revision' }));
+    fireEvent.change(job, { target: { value: 'New job' } });
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear both fields' }));
+    expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
   });
 
   it('invalidates comparison on any job edit and never compares the fictional sample', () => {
