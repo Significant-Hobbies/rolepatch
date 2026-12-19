@@ -45,6 +45,17 @@ function ScoreCircle({ score }: { score: number }) {
   );
 }
 
+function downloadRevisedResume(source: string) {
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'revised-resume.txt';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 type Checker = ReturnType<typeof useKeywordsToolPageSourceState>;
 
 export function KeywordsToolPageView(view: Checker) {
@@ -184,9 +195,21 @@ function CoverageResult(view: Checker & { result: NonNullable<Checker['result']>
           </p>
         )}
         {!view.isSample && result.totalKeywords > 0 && (
-          <Button type="button" className="mt-4 min-h-[44px]" onClick={view.revise}>
-            {view.baseline ? 'Revise again' : 'Revise my resume'}
-          </Button>
+          <div className="mt-4 flex flex-wrap justify-center gap-3">
+            <Button type="button" className="min-h-[44px]" onClick={view.revise}>
+              {view.baseline ? 'Revise again' : 'Revise my resume'}
+            </Button>
+            {view.baseline && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                onClick={() => downloadRevisedResume(view.resumeText)}
+              >
+                Download revised resume (.txt)
+              </Button>
+            )}
+          </div>
         )}
         <p className="text-sm text-[var(--muted-foreground)] mt-2 max-w-xl text-center">
           Matched terms divided by extracted terms. This uses literal text matches, including
