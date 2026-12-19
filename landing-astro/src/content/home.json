@@ -67,7 +67,7 @@
       "label": "check keywords free",
       "href": "/tools/keywords"
     },
-    "note": "Check keywords or tailor your resume as a guest. No sign-in required.",
+    "note": "Check keywords free without signing in. Sign in to tailor your resume.",
     "window": {
       "title": "Illustrative draft",
       "src": "patch-stage.webp",
@@ -129,11 +129,11 @@
           "type": "statement",
           "eyebrow": "start with one application",
           "title": "a workspace first. *an account when you need it.*",
-          "lede": "New accounts start with 3 free tokens. Sign in with Google to save your work across devices.",
+          "lede": "Sign in with Google to tailor and save your work across devices. New accounts start with 3 free tokens.",
           "points": [
             {
-              "title": "guest workspace",
-              "body": "Tailor without account tokens. AI processes the text you submit. Guest drafts are saved in this browser and lost if you clear its storage."
+              "title": "resume workspace",
+              "body": "Sign in to prepare a role-specific resume with AI, review every change and save your drafts."
             },
             {
               "title": "free browser tools",

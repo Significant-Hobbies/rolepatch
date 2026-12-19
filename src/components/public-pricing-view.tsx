@@ -66,8 +66,8 @@ export function PublicPricingView({
       <div className="text-center mb-12">
         <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground">Get Tokens</h1>
         <p className="text-[var(--muted-foreground)] mt-3">
-          New accounts start with 3 free tokens. You can check keywords and tailor a resume as a
-          guest without spending account tokens.
+          Check keywords free without signing in. Sign in to tailor your resume with AI. New
+          accounts start with 3 free tokens.
         </p>
       </div>
 
