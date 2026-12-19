@@ -119,8 +119,8 @@ describe('revising a resume for one job', () => {
     vi.stubGlobal(
       'URL',
       class extends URL {
-        static createObjectURL = createObjectURL;
-        static revokeObjectURL = revokeObjectURL;
+        static override createObjectURL = createObjectURL;
+        static override revokeObjectURL = revokeObjectURL;
       }
     );
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
