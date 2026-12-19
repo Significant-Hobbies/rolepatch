@@ -152,7 +152,7 @@ describe('revising a resume for one job', () => {
       vi.unstubAllGlobals();
     }
 
-    fireEvent.change(resume, { target: { value: revised + ' changed' } });
+    fireEvent.change(resume, { target: { value: `${revised} changed` } });
     expect(screen.queryByRole('button', { name: downloadName })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Compare revision' }));
     expect(screen.getByRole('button', { name: downloadName })).toBeInTheDocument();
