@@ -13,11 +13,11 @@ export const PRODUCT_FAQS = [
   },
   {
     q: 'Can I use RolePatch without signing in?',
-    a: 'Yes. Guest mode keeps resumes, jobs, tailored drafts, evidence, and application metadata in the current browser. The current guest tailoring path can call the configured AI route without debiting account tokens. Google sign-in adds D1-backed persistence and cross-device account use; clearing browser storage can remove guest data.',
+    a: 'Yes. The free browser tools work without signing in. Sign in with Google to tailor your resume using AI and save drafts. New accounts start with 3 free tokens.',
   },
   {
     q: 'What is free, and what uses tokens?',
-    a: 'The public ATS, keyword, bullet, diff, snippets, and word-count tools work without sign-up. Signed-in accounts start with three tokens. Tailoring, cover letters, fit scoring, interview prep, outreach drafts, and bulk fit scoring debit tokens; packs are implemented at 10 for $5, 30 for $12, and 100 for $30, with no subscription.',
+    a: 'The ATS, keyword, bullet, diff, snippets and word-count tools are free without sign-up. New accounts start with 3 free tokens. In the signed-in workspace, you spend 1 token per tailored resume, refinement, cover letter, fit score, interview prep, outreach draft or skills roadmap. If a refinement leaves your draft unchanged, the token is refunded. Bulk fit scoring costs 1 token per batch of up to 20 jobs. Packs cost $5 for 10 tokens, $12 for 30 or $30 for 100.',
   },
   {
     q: 'Does RolePatch automatically apply to jobs?',
@@ -29,7 +29,7 @@ export const PRODUCT_FAQS = [
   },
   {
     q: 'Where is my data stored?',
-    a: 'Guest records stay in localStorage in the current browser except when a requested AI operation needs server processing. Signed-in records use the user-scoped Cloudflare D1 path. Payment checkout uses Dodo Payments when provider configuration is available, and product analytics uses PostHog under the published privacy policy.',
+    a: 'The free browser tools process the text you enter locally. Saved snippets use localStorage in the current browser. Signed-in records use the user-scoped Cloudflare D1 path, and requested AI operations process submitted text on the server. Payment checkout uses Dodo Payments when provider configuration is available, and product analytics uses PostHog under the published privacy policy.',
   },
   {
     q: 'What is the current product state?',

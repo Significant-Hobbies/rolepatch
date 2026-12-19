@@ -33,6 +33,23 @@ beforeEach(() => {
 });
 
 describe('PricingCards', () => {
+  it('distinguishes a guest from a signed-in account with zero tokens', () => {
+    mockUseAuth.mockReturnValue({ isGuest: true });
+    const { rerender } = render(<PublicPricingView balance={0} />);
+    expect(screen.getByText(/New accounts start with 3 free tokens/)).toBeVisible();
+    expect(screen.queryByText('tokens remaining')).toBeNull();
+    mockUseAuth.mockReturnValue({ isGuest: false });
+    rerender(<PublicPricingView balance={0} />);
+    expect(screen.getByText('tokens remaining').parentElement).toHaveTextContent(
+      /^0\s*tokens remaining$/
+    );
+    rerender(<PublicPricingView balance={3} />);
+    expect(screen.getByText('tokens remaining').parentElement).toHaveTextContent(
+      /^3\s*tokens remaining$/
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('explains apply-agent workflow pricing without subscription claims', () => {
     render(<PricingCards paymentVerified={false} />);
 
