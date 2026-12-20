@@ -67,7 +67,7 @@ describe('App Health endpoint summaries', () => {
       request,
       new Response('private response', { status: 200 }),
       1200,
-      { APP_HEALTH_INGEST_KEY: 'test-key' },
+      { APP_HEALTH_INGEST_KEY: 'test-key-auth' },
       { waitUntil }
     );
     expect(health.record).toHaveBeenCalledExactlyOnceWith({
