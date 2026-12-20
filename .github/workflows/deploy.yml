@@ -4,12 +4,17 @@ name: Deploy to Cloudflare Workers
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      telemetry_artifact:
+        description: Inspect exact telemetry release artifact without production credentials
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   deploy-production:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.telemetry_artifact && github.ref != 'refs/heads/agent/rolepatch-auth-telemetry-artifact-20261220'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -40,6 +45,33 @@ jobs:
           command: versions deploy --env="" ${{ steps.uploaded-version.outputs.version-id }}@100% --yes
       - name: Smoke check production
         run: pnpm smoke:prod
+
+  telemetry-artifact:
+    if: github.event_name == 'workflow_dispatch' && inputs.telemetry_artifact && github.ref == 'refs/heads/agent/rolepatch-auth-telemetry-artifact-20261220'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: d2d79f016df840d6429c73888ab08bbf02ded81e
+          path: release-source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: '22.19', cache: pnpm }
+      - name: Build exact isolated telemetry source
+        working-directory: release-source
+        run: pnpm install --frozen-lockfile --ignore-scripts && pnpm cf:build
+      - name: Inspect Wrangler's production bundle without uploading
+        working-directory: release-source
+        run: pnpm exec wrangler versions upload --env="" --dry-run --outdir telemetry-bundle
+      - name: Inspect same-build static assets and modules
+        run: node scripts/inspect-telemetry-artifact.mjs release-source
 
   build-preview:
     if: github.event_name == 'pull_request'
