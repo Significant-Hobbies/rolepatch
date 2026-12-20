@@ -1,56 +1,28 @@
-name: Deploy to Cloudflare Workers
-# Rollback: `wrangler versions rollback` from the repo root, or via
-# dash.cloudflare.com → Workers → resume-tailor → Versions → "Rollback".
-on:
-  pull_request:
-  workflow_dispatch:
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
-jobs:
-  deploy-production:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with: { node-version: '22.19', cache: pnpm }
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm cf:build
-      - name: Upload Worker version
-        id: upload
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Code releases preserve existing routes; route changes use a separately authorized credential.
-          command: versions upload --env="" --tag ${{ github.sha }}
-      - name: Resolve this upload's version ID
-        id: uploaded-version
-        run: node scripts/uploaded-worker-version.mjs
-        env:
-          WORKER_UPLOAD_OUTPUT: ${{ steps.upload.outputs.command-output }}
-      - name: Deploy the uploaded version
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: versions deploy --env="" ${{ steps.uploaded-version.outputs.version-id }}@100% --yes
-      - name: Smoke check production
-        run: pnpm smoke:prod
+name: Stage RolePatch telemetry binding correction
 
-  build-preview:
-    if: github.event_name == 'pull_request'
+# This isolated release branch stages a new version from an already verified
+# version and its prior active binding references. It never deploys a version.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rolepatch-production-stage-binding-correction
+  cancel-in-progress: false
+jobs:
+  stage-only:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
-        with: { node-version: '22.19', cache: pnpm }
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm cf:build
+        with:
+          node-version: '22.19'
+      - run: node --test scripts/stage-telemetry-bindings.test.mjs
+      - name: Stage and verify inactive version
+        run: node scripts/stage-telemetry-bindings.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
