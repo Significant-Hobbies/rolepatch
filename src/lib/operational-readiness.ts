@@ -114,6 +114,22 @@ async function isProductionRuntime(): Promise<boolean> {
   }
 }
 
+function paymentReadiness(env: EnvSnapshot) {
+  const uniquePacks = ['starter', 'pro', 'bulk'].every((pack) => getProductId(pack, env) !== null);
+  const webhookConfigured = configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY');
+  const dodoWebhookReady =
+    webhookConfigured && getDodoMode(env.DODO_PAYMENTS_ENVIRONMENT) !== null && uniquePacks;
+  const salesPaused = isLiveCheckoutPaused(env);
+  const missingCheckout = [
+    !configured(env, 'DODO_PAYMENTS_API_KEY') && 'payment API access',
+    !configured(env, 'DODO_PAYMENTS_RETURN_URL') && 'the return URL',
+    !webhookConfigured && 'webhook verification',
+    !uniquePacks && 'unique pack IDs',
+  ].filter(Boolean);
+  const dodoCheckoutReady = !salesPaused && dodoWebhookReady && missingCheckout.length === 0;
+  return { dodoWebhookReady, dodoCheckoutReady, salesPaused, missingCheckout };
+}
+
 export async function getOperationalReadiness(
   input: OperationalReadinessInput = {}
 ): Promise<OperationalReadiness> {
@@ -143,18 +159,8 @@ export async function getOperationalReadiness(
   });
   const knowledgebaseReady =
     configured(env, 'RAG_SERVICE_KEY') && configured(env, 'ROLEPATCH_RAG_INDEX_ID');
-  const uniquePacks = ['starter', 'pro', 'bulk'].every((pack) => getProductId(pack, env) !== null);
-  const webhookConfigured = configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY');
-  const dodoWebhookReady =
-    webhookConfigured && getDodoMode(env.DODO_PAYMENTS_ENVIRONMENT) !== null && uniquePacks;
-  const salesPaused = isLiveCheckoutPaused(env);
-  const missingCheckout = [
-    !configured(env, 'DODO_PAYMENTS_API_KEY') && 'payment API access',
-    !configured(env, 'DODO_PAYMENTS_RETURN_URL') && 'the return URL',
-    !webhookConfigured && 'webhook verification',
-    !uniquePacks && 'unique pack IDs',
-  ].filter(Boolean);
-  const dodoCheckoutReady = !salesPaused && dodoWebhookReady && missingCheckout.length === 0;
+  const { dodoWebhookReady, dodoCheckoutReady, salesPaused, missingCheckout } =
+    paymentReadiness(env);
 
   return {
     generatedAt: input.now ?? Date.now(),
