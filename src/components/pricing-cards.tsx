@@ -99,7 +99,17 @@ export function usePricingCardsSourceState({
 
 export function PricingCards({
   balance,
+  purchaseMode,
   ...props
-}: Parameters<typeof usePricingCardsSourceState>[0] & { balance?: number | null }) {
-  return <PricingCardsView {...usePricingCardsSourceState(props)} balance={balance} />;
+}: Parameters<typeof usePricingCardsSourceState>[0] & {
+  balance?: number | null;
+  purchaseMode?: 'live_mode' | 'test_mode' | null;
+}) {
+  return (
+    <PricingCardsView
+      {...usePricingCardsSourceState(props)}
+      balance={balance}
+      purchaseMode={purchaseMode}
+    />
+  );
 }
