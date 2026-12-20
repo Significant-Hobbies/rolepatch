@@ -20,6 +20,13 @@ it.each(['ats-check', 'word-count'])('compares the current %s input locally', as
   change(job, 'the and');
   fireEvent.click(compare);
   expect(screen.getByText(/No keywords found/)).toBeVisible();
+  change(resume, 'JavaScript and NoSQL');
+  change(job, 'Java and SQL');
+  fireEvent.click(compare);
+  expect(screen.getByText('0 of 2 keywords matched')).toBeVisible();
+  expect(screen.getByText(/java, sql/i)).toBeVisible();
+  expect(screen.queryByText(/contains all the terms/)).toBeNull();
+  change(resume, 'Python');
   const role = 'Python Docker Kubernetes';
   change(job, role);
   expect(screen.queryByText(/No keywords found/)).toBeNull();

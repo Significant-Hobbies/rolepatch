@@ -137,3 +137,20 @@ it.each(['ats-check', 'word-count'])('opens a blank keyword checker from %s', as
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 });
+
+it('separates partial words from coverage in both the first check and revision', () => {
+  render(<KeywordsToolPage />);
+  const resume = screen.getByLabelText('Your Resume');
+  fireEvent.change(resume, { target: { value: 'Draws dashboards in JavaScript with NoSQL.' } });
+  fireEvent.change(screen.getByLabelText('Job Description'), {
+    target: { value: 'Java and SQL and AWS' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+  expect(screen.getByText('0 of 3 keywords matched')).toBeVisible();
+  expect(screen.getByText(/java, sql, aws/i)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Revise my resume' }));
+  fireEvent.change(resume, { target: { value: 'Java, SQL and AWS' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Compare revision' }));
+  expect(screen.getByText('Before: 0 of 3. Now: 3 of 3.')).toBeVisible();
+  expect(screen.queryByText(/Partial matches/)).toBeNull();
+});

@@ -13,7 +13,7 @@ const faqs = [
   {
     question: 'How is keyword coverage calculated?',
     answer:
-      'The tool extracts single words and two-word phrases from the job description after removing stop words and filler. Coverage is the number of matched terms divided by all extracted terms, rounded to a percentage. Matching uses literal substrings, so synonyms may be missed and partial words may match. This is not an employer ATS score.',
+      'The tool extracts single words and two-word phrases from the job description after removing stop words and filler. Coverage is the number of matched terms divided by all extracted terms, rounded to a percentage. Only whole terms and exact phrases count. Partial matches are shown separately, and synonyms may be missed. This is not an employer ATS score.',
   },
   {
     question: 'Does the keyword checker send my resume anywhere?',
@@ -53,9 +53,9 @@ export default function KeywordsToolLayout({ children }: { children: React.React
             </p>
             <p>
               Each distinct extracted term counts once. The percentage is the matched count divided
-              by the total count. Matching is literal and includes substrings, so review the lists
-              for partial-word matches and missing synonyms. More matches do not establish
-              qualifications or predict an employer’s decision.
+              by the total count. Only whole terms and exact phrases count. For example, JavaScript
+              alone does not count as Java. Check partial matches and synonyms yourself. More
+              matches do not establish qualifications or predict an employer’s decision.
             </p>
             <p>
               This checker shares keyword extraction with the tailor flow, but displays an
