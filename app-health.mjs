@@ -13,6 +13,16 @@ const FIXED_ROUTES = new Set([
   '/api/apply-agent/packets',
   '/api/apply-agent/queue',
   '/api/apply-agent/receipts',
+  // Fixed operations from the installed Better Auth and MCP provider. Unknown
+  // auth paths retain the wildcard below, so identifiers never become labels.
+  '/api/auth/callback/google',
+  '/api/auth/get-session',
+  '/api/auth/oauth2/authorize',
+  '/api/auth/oauth2/consent',
+  '/api/auth/oauth2/register',
+  '/api/auth/oauth2/token',
+  '/api/auth/sign-in/social',
+  '/api/auth/sign-out',
   '/api/checkout',
   '/api/extension/apply-packet',
   '/api/extension/fill-receipt',
