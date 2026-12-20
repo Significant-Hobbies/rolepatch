@@ -147,6 +147,36 @@ it('keeps webhook readiness independent of the live sales hold', async () => {
     expect(result.items.find((i) => i.id === 'payment-webhook')?.status).toBe('ready');
     const checkout = result.items.find((i) => i.id === 'payment-checkout');
     expect(checkout?.status).toBe(enabled === 'true' ? 'ready' : 'needs_setup');
-    if (enabled !== 'true') expect(checkout?.detail).toContain('paused');
+    if (enabled !== 'true') {
+      expect(checkout?.detail).toContain('paused');
+      expect(checkout?.detail).not.toContain('incomplete');
+      expect(checkout?.nextStep).toContain('Keep checkout paused');
+    }
   }
+});
+
+it.each([
+  ['DODO_PAYMENTS_API_KEY', ' ', 'payment API access'],
+  ['DODO_PAYMENTS_RETURN_URL', '', 'the return URL'],
+  ['DODO_PAYMENTS_WEBHOOK_KEY', ' ', 'webhook verification'],
+  ['DODO_PRODUCT_BULK', ' pro-fixture ', 'unique pack IDs'],
+])('reports missing %s during a live hold without leaking values', async (field, value, label) => {
+  const result = await getOperationalReadiness({
+    env: {
+      DODO_PAYMENTS_ENVIRONMENT: 'live_mode',
+      DODO_PAYMENTS_API_KEY: 'api-fixture',
+      DODO_PAYMENTS_WEBHOOK_KEY: 'webhook-fixture',
+      DODO_PAYMENTS_RETURN_URL: 'https://example.com/fixture',
+      DODO_PRODUCT_STARTER: 'starter-fixture',
+      DODO_PRODUCT_PRO: 'pro-fixture',
+      DODO_PRODUCT_BULK: 'bulk-fixture',
+      [field]: value,
+    },
+  });
+  const checkout = result.items.find((i) => i.id === 'payment-checkout');
+  expect(checkout?.status).toBe('needs_setup');
+  expect(checkout?.detail).toContain('paused');
+  expect(checkout?.detail).toContain(label);
+  expect(checkout?.nextStep).toContain('Keep checkout paused');
+  expect(JSON.stringify(checkout)).not.toContain('fixture');
 });
