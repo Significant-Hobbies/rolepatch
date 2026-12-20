@@ -131,8 +131,10 @@ describe('D1 db wrapper', () => {
     });
 
     const { db } = await import('@/lib/db');
-    const sql = 'INSERT INTO "user" (id, email) VALUES (?, ?) RETURNING *';
-    const args = ['fixture-row', 'fixture@example.org'];
+    const sql =
+      'INSERT INTO "user" (id, name, email, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?) RETURNING *';
+    const date = '2026-01-01T00:00:00.000Z';
+    const args = ['fixture-row', 'Fixture', 'fixture@example.org', date, date];
     const result = await db.execute({ sql, args });
 
     expect(fakeD1.calls).toEqual([{ method: 'all', sql, args }]);
