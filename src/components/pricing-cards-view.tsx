@@ -47,11 +47,26 @@ function PaymentSignIn(view: ReturnType<typeof usePricingCardsSourceState>) {
   );
 }
 
-export function PricingCardsView(view: ReturnType<typeof usePricingCardsSourceState>) {
+function AccountBalance({ balance }: { balance?: number | null }) {
+  if (balance == null) return null;
+  return (
+    <div className="mb-8 text-center">
+      <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
+        <span className="text-foreground font-black text-xl">{balance}</span>
+        <span className="text-sm text-[var(--muted-foreground)]">tokens remaining</span>
+      </div>
+    </div>
+  );
+}
+
+export function PricingCardsView(
+  view: ReturnType<typeof usePricingCardsSourceState> & { balance?: number | null }
+) {
   'use no memo';
   if (view.resumingPayment) return <PaymentSignIn {...view} />;
   return (
     <div>
+      {!view.isGuest && <AccountBalance balance={view.balance} />}
       {view.paymentVerified && (
         <div className="mb-8 p-4 rounded-xl border border-green-500/30 bg-[var(--accent)]/10 text-center">
           <p role="status" className="text-foreground font-medium text-sm">
@@ -76,7 +91,7 @@ export function PricingCardsView(view: ReturnType<typeof usePricingCardsSourceSt
           {
             title: 'Tokens fund AI work',
             detail:
-              'Spend tokens on tailoring, cover letters, fit scoring, interview prep, outreach drafts, and bulk fit scoring.',
+              'Signed-in tailoring, cover letters, fit scoring, interview prep, outreach drafts and skills roadmaps use tokens.',
           },
           {
             title: 'No subscription',

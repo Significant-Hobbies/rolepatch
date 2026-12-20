@@ -97,6 +97,9 @@ export function usePricingCardsSourceState({
   };
 }
 
-export function PricingCards(props: Parameters<typeof usePricingCardsSourceState>[0]) {
-  return <PricingCardsView {...usePricingCardsSourceState(props)} />;
+export function PricingCards({
+  balance,
+  ...props
+}: Parameters<typeof usePricingCardsSourceState>[0] & { balance?: number | null }) {
+  return <PricingCardsView {...usePricingCardsSourceState(props)} balance={balance} />;
 }

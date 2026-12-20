@@ -4,7 +4,7 @@ import { Button } from '@saas-maker/ui/components/button';
 import { Label } from '@saas-maker/ui/components/label';
 import { Input } from '@saas-maker/ui/components/input';
 import Link from 'next/link';
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useId, useMemo, useState, useTransition } from 'react';
 
 import { useAuth } from '@/components/auth-provider';
 import { generateSkillsRoadmap, getSkillsRoadmap } from '@/lib/actions/skills-roadmap-action';
@@ -62,6 +62,7 @@ interface SkillsRoadmapProps {
 
 export function SkillsRoadmapPanel({ job, resume }: SkillsRoadmapProps) {
   const { isGuest } = useAuth();
+  const costId = useId();
   const [roadmap, setRoadmap] = useState<SkillsRoadmap | null>(null);
   const [progress, setProgress] = useState<Record<string, boolean>>({});
   const [isPending, startTransition] = useTransition();
@@ -130,9 +131,15 @@ export function SkillsRoadmapPanel({ job, resume }: SkillsRoadmapProps) {
           <p className="text-xs text-[var(--muted-foreground)] mt-1">
             A prioritized plan of what to learn to close the gap for this role.
           </p>
+          <p id={costId} className="text-xs mt-1 text-foreground">
+            {isGuest
+              ? 'Guest plans use no account tokens.'
+              : 'Each plan or regeneration uses 1 token.'}
+          </p>
         </div>
         <Button
           variant="ghost"
+          aria-describedby={costId}
           onClick={handleGenerate}
           disabled={isPending || !resume}
           className="px-3 py-1.5 text-sm font-medium rounded-lg border border-[var(--border)] text-foreground hover:bg-[var(--muted)] disabled:opacity-40 transition-colors shrink-0"
