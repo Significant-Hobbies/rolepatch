@@ -128,13 +128,21 @@ describe('operational readiness', () => {
   });
 });
 
-it('keeps webhook readiness independent of the live sales hold', async () => {
-  for (const enabled of [undefined, 'false', 'true']) {
+it.each([
+  { mode: 'live_mode', enabled: undefined, paused: true, valid: true },
+  { mode: 'live_mode', enabled: 'false', paused: true, valid: true },
+  { mode: 'live_mode', enabled: 'true', paused: false, valid: true },
+  { mode: 'test_mode', enabled: 'false', paused: false, valid: true },
+  { mode: undefined, enabled: 'true', paused: false, valid: false },
+  { mode: 'invalid', enabled: 'true', paused: false, valid: false },
+])(
+  'keeps webhook readiness independent for $mode with live sales flag $enabled',
+  async ({ mode, enabled, paused, valid }) => {
     const result = await getOperationalReadiness({
       browserBindingDetected: false,
       knowledgebaseBindingDetected: false,
       env: {
-        DODO_PAYMENTS_ENVIRONMENT: 'live_mode',
+        DODO_PAYMENTS_ENVIRONMENT: mode,
         DODO_LIVE_CHECKOUT_ENABLED: enabled,
         DODO_PAYMENTS_API_KEY: 'fixture',
         DODO_PAYMENTS_WEBHOOK_KEY: 'fixture',
@@ -144,16 +152,21 @@ it('keeps webhook readiness independent of the live sales hold', async () => {
         DODO_PRODUCT_BULK: 'bulk',
       },
     });
-    expect(result.items.find((i) => i.id === 'payment-webhook')?.status).toBe('ready');
+    expect(result.items.find((i) => i.id === 'payment-webhook')?.status).toBe(
+      valid ? 'ready' : 'needs_setup'
+    );
     const checkout = result.items.find((i) => i.id === 'payment-checkout');
-    expect(checkout?.status).toBe(enabled === 'true' ? 'ready' : 'needs_setup');
-    if (enabled !== 'true') {
+    expect(checkout?.status).toBe(valid && !paused ? 'ready' : 'needs_setup');
+    if (paused) {
       expect(checkout?.detail).toContain('paused');
       expect(checkout?.detail).not.toContain('incomplete');
       expect(checkout?.nextStep).toContain('Keep checkout paused');
+    } else {
+      expect(checkout?.detail).not.toContain('paused');
+      if (!valid) expect(checkout?.detail).toContain('test or live mode');
     }
   }
-});
+);
 
 it.each([
   ['DODO_PAYMENTS_API_KEY', ' ', 'payment API access'],
