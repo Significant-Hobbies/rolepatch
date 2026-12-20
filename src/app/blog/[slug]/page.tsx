@@ -55,7 +55,7 @@ export default async function BlogPost({ params }: { params: Promise<Params> }) 
     .replace(/\*(.+?)\*/g, '<em class="text-foreground">$1</em>')
     .replace(
       /\[([^\]]+)\]\(([^)]+)\)/g,
-      '<a href="$2" class="text-[var(--accent)] hover:text-[var(--accent)]/80 underline underline-offset-2">$1</a>'
+      '<a href="$2" class="text-foreground underline underline-offset-4 hover:decoration-2">$1</a>'
     )
     .replace(
       /^- (.+)$/gm,
@@ -69,7 +69,7 @@ export default async function BlogPost({ params }: { params: Promise<Params> }) 
     <main className="max-w-3xl mx-auto px-6 py-10">
       <Link
         href="/blog"
-        className="text-sm text-[var(--muted-foreground)] hover:text-[var(--accent)] transition-colors mb-6 inline-block"
+        className="text-sm text-[var(--muted-foreground)] hover:text-foreground transition-colors mb-6 inline-block"
       >
         ← Back to blog
       </Link>
