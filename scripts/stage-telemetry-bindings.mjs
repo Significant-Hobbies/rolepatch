@@ -63,10 +63,8 @@ function sha256(value) {
 
 function artifact(version) {
   ensure(typeof version.main_module === 'string', 'Missing Worker entrypoint metadata');
-  ensure(typeof version.assets?.asset_manifest_sha256 === 'string' &&
-    /^[0-9a-f]{64}$/i.test(version.assets.asset_manifest_sha256) &&
-    version.assets.config && typeof version.assets.config === 'object',
-  'Missing static asset manifest or routing metadata');
+  ensure(version.assets?.config && typeof version.assets.config === 'object',
+    'Missing static asset routing metadata');
   ensure(Array.isArray(version.modules) && version.modules.length > 0, 'Missing Worker modules');
   const modules = version.modules.map((module) => {
     ensure(typeof module.name === 'string' && typeof module.content_type === 'string', 'Incomplete module metadata');
@@ -76,8 +74,8 @@ function artifact(version) {
   }).sort((left, right) => left.name.localeCompare(right.name));
   ensure(new Set(modules.map((module) => module.name)).size === modules.length, 'Duplicate module names');
   ensure(modules.some((module) => module.name === version.main_module), 'Missing main Worker module');
-  return { modules, assets: { sha256: version.assets.asset_manifest_sha256, config: version.assets.config },
-    runtime: runtime(version) };
+  return { modules, assetManifestSha256: /^[0-9a-f]{64}$/i.test(version.assets.asset_manifest_sha256 ?? '')
+    ? version.assets.asset_manifest_sha256 : null };
 }
 
 function assertActive(result) {
@@ -91,10 +89,10 @@ function assertActive(result) {
   return active.id;
 }
 
-export async function stage(request) {
-  const initialDeployment = assertActive(await request('GET', DEPLOYMENTS_PATH));
-  const previous = await request('GET', `${VERSION_PATH}/${PREVIOUS}`);
-  const candidate = await request('GET', `${VERSION_PATH}/${CANDIDATE}?include=modules,sourcemaps`);
+export async function preflight(request) {
+  const initialDeployment = assertActive(await request(DEPLOYMENTS_PATH));
+  const previous = await request(`${VERSION_PATH}/${PREVIOUS}`);
+  const candidate = await request(`${VERSION_PATH}/${CANDIDATE}?include=modules,sourcemaps`);
   ensure(previous.id === PREVIOUS && tag(previous) === ROLLBACK_TAG, 'Rollback version identity mismatch');
   ensure(candidate.id === CANDIDATE && tag(candidate) === RELEASE_TAG &&
     Number.isInteger(candidate.number), 'Candidate version identity mismatch');
@@ -108,68 +106,53 @@ export async function stage(request) {
   const exactArtifact = artifact(candidate);
   ensure(same(previous.assets?.config, candidate.assets.config), 'Prior asset routing differs');
   ensure(same(runtime(previous, false), runtime(candidate, false)), 'Prior runtime metadata differs');
-  ensure(assertActive(await request('GET', DEPLOYMENTS_PATH)) === initialDeployment,
+  ensure(assertActive(await request(DEPLOYMENTS_PATH)) === initialDeployment,
     'Active deployment changed before staging');
-  const latest = await request('GET', `${VERSION_PATH}/latest`);
+  const latest = await request(`${VERSION_PATH}/latest`);
   ensure(latest.id === CANDIDATE && latest.number === candidate.number, 'Latest version is no longer the verified candidate');
 
-  const patched = await request('PATCH', `${VERSION_PATH}/latest?deploy=false`, {
-    annotations: { 'workers/tag': RELEASE_TAG },
-    bindings: priorBindings.map(({ name }) => ({ name, type: 'inherit', version_id: PREVIOUS })),
-  });
-  ensure(UUID.test(patched.id) && patched.id !== PREVIOUS && patched.id !== CANDIDATE,
-    'Missing unique staged version identity');
-  const staged = await request('GET', `${VERSION_PATH}/${patched.id}?include=modules,sourcemaps`);
-  ensure(staged.id === patched.id && staged.number === candidate.number + 1 &&
-    tag(staged) === RELEASE_TAG, 'Concurrent version change or bad staged identity');
-  ensure(same(bindingList(staged), priorBindings), 'Staged binding metadata does not match rollback');
-  ensure(same(artifact(staged), exactArtifact), 'Staged code, assets, or runtime metadata differs');
-  const afterLatest = await request('GET', `${VERSION_PATH}/latest`);
-  ensure(afterLatest.id === staged.id, 'Latest version changed after staging');
-  ensure(assertActive(await request('GET', DEPLOYMENTS_PATH)) === initialDeployment,
-    'Active deployment changed during staging');
-
-  // Report opaque version IDs, content digests and counts only. Do not persist API responses.
+  // Emit provider-independent artifact identity and capability only. No API
+  // response content is printed or saved.
   return {
-    stagedVersion: staged.id,
-    sourceVersion: CANDIDATE,
+    candidateVersion: CANDIDATE,
     sourceRevision: RELEASE_TAG,
     activeVersion: PREVIOUS,
     activeDeployment: initialDeployment,
-    bindings: priorBindings.length,
+    priorBindings: priorBindings.length,
+    candidateBindings: candidateBindings.length,
     modules: exactArtifact.modules.length,
     moduleSetSha256: sha256(JSON.stringify(canonical(exactArtifact.modules))),
-    assetManifestSha256: exactArtifact.assets.sha256,
-    deployed: false,
+    assetManifestSha256: exactArtifact.assetManifestSha256,
+    sufficientAssetEvidence: exactArtifact.assetManifestSha256 !== null,
   };
 }
 
 function apiRequest(account, token) {
   ensure(/^[0-9a-f]{32}$/i.test(account) && typeof token === 'string' && token.length > 0,
     'Missing existing Cloudflare CI binding');
-  return async (method, path, body) => {
+  return async (path) => {
     const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
-      method,
+      method: 'GET',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
       signal: AbortSignal.timeout(60_000),
     });
     // Error messages or response bodies may contain sensitive details. Never log them.
     const parsed = await response.json().catch(() => null);
-    ensure(parsed && typeof parsed === 'object', `Provider ${method} returned non-JSON (HTTP ${response.status})`);
+    ensure(parsed && typeof parsed === 'object', `Provider GET returned non-JSON (HTTP ${response.status})`);
     const codes = (Array.isArray(parsed.errors) ? parsed.errors : []).map((error) => error.code)
       .filter(Number.isInteger);
     ensure(response.ok && parsed.success === true && parsed.result,
-      `Provider ${method} failed (HTTP ${response.status}; codes ${codes.join(',')})`);
+      `Provider GET failed (HTTP ${response.status}; codes ${codes.join(',')})`);
     return parsed.result;
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const receipt = await stage(apiRequest(process.env.CLOUDFLARE_ACCOUNT_ID, process.env.CLOUDFLARE_API_TOKEN));
+    const receipt = await preflight(apiRequest(process.env.CLOUDFLARE_ACCOUNT_ID, process.env.CLOUDFLARE_API_TOKEN));
     console.log(JSON.stringify(receipt));
+    if (!receipt.sufficientAssetEvidence) process.exitCode = 1;
   } catch (error) {
     // Only our constant validations or sanitized HTTP status strings are safe to emit.
     console.error(error instanceof StageError ? error.message : 'Unexpected provider or network error');
