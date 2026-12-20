@@ -142,6 +142,50 @@ beforeAll(() => {
   });
 });
 afterAll(() => sql.close());
+it('creates a selected auth row with defaults in one D1 call and preserves unique constraints', async () => {
+  const { adapter } = await getAuth().$context;
+  const data = {
+    id: 'adapter-create-fixture',
+    name: 'Adapter fixture',
+    email: 'adapter-create@example.org',
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
+  const before = vi.mocked(db.execute).mock.calls.length;
+  try {
+    const row = await adapter.create({
+      model: 'user',
+      data,
+      select: ['id', 'email', 'emailVerified'],
+      forceAllowId: true,
+    });
+    expect(row).toEqual({ id: data.id, email: data.email, emailVerified: false });
+    const createCalls = vi.mocked(db.execute).mock.calls.slice(before);
+    expect(createCalls).toHaveLength(1);
+    const insert = createCalls[0]?.[0];
+    expect(typeof insert === 'string' ? insert : insert?.sql).toMatch(
+      /^INSERT INTO "user".* RETURNING \*$/
+    );
+    expect(
+      sql.prepare('SELECT emailVerified, image FROM "user" WHERE id=?').get(data.id)
+    ).toMatchObject({
+      emailVerified: 0,
+      image: null,
+    });
+
+    const beforeConflict = vi.mocked(db.execute).mock.calls.length;
+    await expect(
+      adapter.create({
+        model: 'user',
+        data: { ...data, id: 'adapter-create-conflict' },
+        forceAllowId: true,
+      })
+    ).rejects.toThrow();
+    expect(vi.mocked(db.execute).mock.calls.slice(beforeConflict)).toHaveLength(1);
+  } finally {
+    sql.prepare('DELETE FROM "user" WHERE id IN (?, ?)').run(data.id, 'adapter-create-conflict');
+  }
+});
 it('advertises resource-bound OAuth endpoints through real provider discovery', async () => {
   const response = await discovery(
     new Request(`${origin}/.well-known/oauth-authorization-server/api/auth`)
@@ -291,6 +335,7 @@ it.each(['discovery', 'challenge', 'resume-only registration'])(
     try {
       vi.setSystemTime(Date.now() + 301_000);
       expect((await invoke(tokens.access_token)).status).toBe(401);
+      const beforeRenewal = vi.mocked(db.execute).mock.calls.length;
       const renewed = await token({
         grant_type: 'refresh_token',
         client_id: client.client_id,
@@ -298,6 +343,23 @@ it.each(['discovery', 'challenge', 'resume-only registration'])(
         resource,
       });
       expect(renewed.status).toBe(200);
+      const renewalCalls = vi
+        .mocked(db.execute)
+        .mock.calls.slice(beforeRenewal)
+        .map(([input]) => (typeof input === 'string' ? { sql: input, args: [] } : input));
+      const refreshCreates = renewalCalls.filter(({ sql }) =>
+        sql.startsWith('INSERT INTO "oauthRefreshToken"')
+      );
+      expect(refreshCreates).toHaveLength(1);
+      expect(refreshCreates[0]?.sql).toMatch(/ RETURNING \*$/);
+      const createdId = refreshCreates[0]?.args?.[0];
+      expect(createdId).toBeTruthy();
+      expect(
+        renewalCalls.some(
+          ({ sql, args }) =>
+            sql === 'SELECT * FROM "oauthRefreshToken" WHERE "id" = ?' && args?.[0] === createdId
+        )
+      ).toBe(false);
       expect(await (await invoke((await renewed.json()).access_token)).json()).toEqual({
         user: 'oauth-owner',
       });

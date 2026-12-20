@@ -130,13 +130,9 @@ const d1Adapter = createAdapter({
       const args = Object.values(row).map((v) =>
         v instanceof Date ? v.toISOString() : (v as SqlArg)
       );
-      await db.execute({
-        sql: `INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(',')}) VALUES (${placeholders.join(',')})`,
-        args,
-      });
       const result = await db.execute({
-        sql: `SELECT * FROM "${table}" WHERE "id" = ?`,
-        args: [id],
+        sql: `INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(',')}) VALUES (${placeholders.join(',')}) RETURNING *`,
+        args,
       });
       const out = result.rows[0] ?? {};
       if (select?.length) return Object.fromEntries(select.map((k) => [k, out[k]])) as any;

@@ -122,6 +122,24 @@ describe('D1 db wrapper', () => {
     expect(result.rowsAffected).toBe(1);
   });
 
+  it('returns an inserted row and defaults in one D1 statement', async () => {
+    const fakeD1 = createFakeD1();
+    mockContext.env = { DB: fakeD1 };
+    fakeD1.payloads.push({
+      results: [{ id: 'fixture-row', emailVerified: 0, image: null }],
+      meta: { changes: 1 },
+    });
+
+    const { db } = await import('@/lib/db');
+    const sql = 'INSERT INTO "user" (id, email) VALUES (?, ?) RETURNING *';
+    const args = ['fixture-row', 'fixture@example.org'];
+    const result = await db.execute({ sql, args });
+
+    expect(fakeD1.calls).toEqual([{ method: 'all', sql, args }]);
+    expect(result.rows[0]).toMatchObject({ id: 'fixture-row', emailVerified: 0, image: null });
+    expect(result.rowsAffected).toBe(1);
+  });
+
   it('uses D1 batch() for atomic statement groups', async () => {
     const fakeD1 = createFakeD1();
     mockContext.env = { DB: fakeD1 };
