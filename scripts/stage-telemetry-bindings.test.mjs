@@ -121,9 +121,9 @@ test('isolated read-only preflight keeps the normal manual deployment contract a
   assert.ok(workflow.includes("if: github.event_name == 'workflow_dispatch' && !inputs.stage_preflight && github.ref != 'refs/heads/agent/rolepatch-auth-telemetry-binding-stage-20261220'"));
   assert.ok(workflow.includes("if: github.event_name == 'workflow_dispatch' && inputs.stage_preflight && github.ref == 'refs/heads/agent/rolepatch-auth-telemetry-binding-stage-20261220'"));
   assert.ok(workflow.includes('pnpm cf:build'));
-  assert.ok(workflow.includes('versions upload --env="" --tag ${{ github.sha }}'));
-  assert.ok(workflow.includes('WORKER_UPLOAD_OUTPUT: ${{ steps.upload.outputs.command-output }}'));
-  assert.ok(workflow.includes('versions deploy --env="" ${{ steps.uploaded-version.outputs.version-id }}@100% --yes'));
+  assert.match(workflow, /versions upload --env="" --tag \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /WORKER_UPLOAD_OUTPUT: \$\{\{ steps\.upload\.outputs\.command-output \}\}/);
+  assert.match(workflow, /versions deploy --env="" \$\{\{ steps\.uploaded-version\.outputs\.version-id \}\}@100% --yes/);
   assert.ok(workflow.includes('run: pnpm smoke:prod'));
   const stageJob = workflow.split('  telemetry-stage-preflight:')[1].split('  build-preview:')[0];
   assert.ok(stageJob.includes('run: node scripts/stage-telemetry-bindings.mjs'));
