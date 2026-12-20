@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CANDIDATE, PREVIOUS, preflight } from './stage-telemetry-bindings.mjs';
+import { readFileSync } from 'node:fs';
+import { CANDIDATE, PREVIOUS, apiRequest, preflight } from './stage-telemetry-bindings.mjs';
 
 const deploymentId = '22222222-2222-2222-2222-222222222222';
 const releaseTag = 'd2d79f016df840d6429c73888ab08bbf02ded81e';
@@ -77,11 +78,54 @@ test('rejects changed latest, active traffic, bindings, runtime, or missing modu
     [(f) => { f.active.deployments[1].versions[0].version_id = CANDIDATE; }, /sole active/],
     [(f) => { f.candidate.bindings[1].text = 'changed'; }, /binding drift/],
     [(f) => { f.previous.bindings[0].text = 'unexpected value'; }, /sensitive binding/],
-    [(f) => { f.candidate.compatibility_flags = []; }, /runtime metadata/],
+    [(f) => { f.candidate.compatibility_flags = []; }, /compatibility metadata/],
+    [(f) => { delete f.candidate.compatibility_date; delete f.previous.compatibility_date; }, /compatibility metadata/],
     [(f) => { delete f.candidate.modules[0].content_base64; }, /module content/],
   ]) {
     const { state, request } = fixture();
     mutate(state);
     await assert.rejects(preflight(request), error);
   }
+});
+
+test('deployment chronology distinguishes fractional timestamps and rejects a tie', async () => {
+  const { state, request } = fixture();
+  state.active.deployments[0].created_on = '2026-12-20T13:57:40.000100Z';
+  state.active.deployments[1].created_on = '2026-12-20T13:57:40.000900Z';
+  const receipt = await preflight(request);
+  assert.equal(receipt.activeVersion, PREVIOUS);
+  state.active.deployments.reverse();
+  assert.equal((await preflight(request)).activeVersion, PREVIOUS);
+  state.active.deployments[0].created_on = state.active.deployments[1].created_on;
+  await assert.rejects(preflight(request), /Ambiguous deployment chronology/);
+});
+
+test('HTTP adapter is GET-only, rejects redirects, and redacts provider error messages', async () => {
+  const request = apiRequest('a'.repeat(32), 'fixture-token', async (url, options) => {
+    assert.equal(url, `https://api.cloudflare.com/client/v4/accounts/${'a'.repeat(32)}/workers/example`);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.headers.authorization, 'Bearer fixture-token');
+    assert.equal(options.body, undefined);
+    return { ok: false, status: 403, json: async () => ({
+      success: false, errors: [{ code: 10000, message: 'fixture-sensitive-provider-error' }],
+    }) };
+  });
+  await assert.rejects(request('/workers/example'), { message: 'Provider GET failed (HTTP 403; codes 10000)' });
+});
+
+test('isolated read-only preflight keeps the normal manual deployment contract and guards the stage branch', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.ok(workflow.includes("if: github.event_name == 'workflow_dispatch' && !inputs.stage_preflight && github.ref != 'refs/heads/agent/rolepatch-auth-telemetry-binding-stage-20261220'"));
+  assert.ok(workflow.includes("if: github.event_name == 'workflow_dispatch' && inputs.stage_preflight && github.ref == 'refs/heads/agent/rolepatch-auth-telemetry-binding-stage-20261220'"));
+  assert.ok(workflow.includes('pnpm cf:build'));
+  assert.ok(workflow.includes('versions upload --env="" --tag ${{ github.sha }}'));
+  assert.ok(workflow.includes('WORKER_UPLOAD_OUTPUT: ${{ steps.upload.outputs.command-output }}'));
+  assert.ok(workflow.includes('versions deploy --env="" ${{ steps.uploaded-version.outputs.version-id }}@100% --yes'));
+  assert.ok(workflow.includes('run: pnpm smoke:prod'));
+  const stageJob = workflow.split('  telemetry-stage-preflight:')[1].split('  build-preview:')[0];
+  assert.ok(stageJob.includes('run: node scripts/stage-telemetry-bindings.mjs'));
+  assert.doesNotMatch(stageJob, /versions (?:upload|deploy)|wrangler-action/);
 });

@@ -47,13 +47,15 @@ function tag(version) {
   return version.annotations?.['workers/tag'] ?? version.annotations?.workers_tag;
 }
 
-function runtime(version, includeDependencies = true) {
+function runtime(version) {
+  ensure(typeof version.compatibility_date === 'string' &&
+    /^2024-12-30(?:T00:00:00(?:\.0+)?Z)?$/.test(version.compatibility_date) &&
+    same(version.compatibility_flags, ['nodejs_compat_v2']), 'Missing or unexpected RolePatch compatibility metadata');
   const fields = [
     'main_module', 'compatibility_date', 'compatibility_flags', 'limits',
     'usage_model', 'placement', 'cache_options', 'containers', 'migration_tag',
     'migrations', 'exports',
   ];
-  if (includeDependencies) fields.push('package_dependencies');
   return Object.fromEntries(fields.map((key) => [key, version[key]]));
 }
 
@@ -78,13 +80,19 @@ function artifact(version) {
     ? version.assets.asset_manifest_sha256 : null };
 }
 
+function deploymentTimestamp(deployment) {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(deployment.created_on);
+  ensure(match && Number.isFinite(Date.parse(`${match[1]}Z`)), 'Missing deployment chronology');
+  return `${match[1]}.${(match[2] ?? '').padEnd(9, '0')}Z`;
+}
+
 function assertActive(result) {
-  ensure(Array.isArray(result.deployments) && result.deployments.length > 0 &&
-    result.deployments.every((deployment) => Number.isFinite(Date.parse(deployment.created_on))),
-  'Missing deployment chronology');
-  const active = [...result.deployments].sort((left, right) =>
-    Date.parse(right.created_on) - Date.parse(left.created_on))[0];
-  ensure(active?.versions?.length === 1 && active.versions[0].version_id === PREVIOUS &&
+  ensure(Array.isArray(result.deployments) && result.deployments.length > 0, 'Missing deployment chronology');
+  const ordered = result.deployments.map((deployment) => ({ deployment, timestamp: deploymentTimestamp(deployment) }))
+    .sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+  ensure(ordered.length === 1 || ordered[0].timestamp !== ordered[1].timestamp, 'Ambiguous deployment chronology');
+  const active = ordered[0].deployment;
+  ensure(active.versions?.length === 1 && active.versions[0].version_id === PREVIOUS &&
     active.versions[0].percentage === 100 && UUID.test(active.id), 'Previous version is not the sole active deployment');
   return active.id;
 }
@@ -105,7 +113,7 @@ export async function preflight(request) {
   'Unexpected binding drift before staging');
   const exactArtifact = artifact(candidate);
   ensure(same(previous.assets?.config, candidate.assets.config), 'Prior asset routing differs');
-  ensure(same(runtime(previous, false), runtime(candidate, false)), 'Prior runtime metadata differs');
+  ensure(same(runtime(previous), runtime(candidate)), 'Prior runtime metadata differs');
   ensure(assertActive(await request(DEPLOYMENTS_PATH)) === initialDeployment,
     'Active deployment changed before staging');
   const latest = await request(`${VERSION_PATH}/latest`);
@@ -127,11 +135,11 @@ export async function preflight(request) {
   };
 }
 
-function apiRequest(account, token) {
+export function apiRequest(account, token, fetchImpl = fetch) {
   ensure(/^[0-9a-f]{32}$/i.test(account) && typeof token === 'string' && token.length > 0,
     'Missing existing Cloudflare CI binding');
   return async (path) => {
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
+    const response = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
       method: 'GET',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       redirect: 'error',
