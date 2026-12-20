@@ -29,7 +29,9 @@ function fixture() {
       { name: 'DODO_PAYMENTS_WEBHOOK_KEY', type: 'secret_text' }] };
   const staged = { ...structuredClone(candidate), id: stagedId, number: 3,
     bindings: structuredClone(bindings) };
-  const active = { deployments: [{ id: deploymentId, versions: [{ version_id: PREVIOUS, percentage: 100 }] }] };
+  const active = { deployments: [{ id: '33333333-3333-3333-3333-333333333333',
+    created_on: '2026-12-20T13:56:07Z', versions: [{ version_id: CANDIDATE, percentage: 100 }] },
+  { id: deploymentId, created_on: '2026-12-20T13:57:40Z', versions: [{ version_id: PREVIOUS, percentage: 100 }] }] };
   const state = { previous, candidate, staged, active, latestBefore: candidate, latestAfter: staged,
     patches: [], afterActive: active };
   const request = async (method, path, body) => {
@@ -84,7 +86,7 @@ test('does no write on provider permission failure', async () => {
 test('does no write if latest changes, rollback changes, or bindings drift', async () => {
   for (const [mutate, error] of [
     [(f) => { f.latestBefore = { ...f.candidate, id: stagedId }; }, /Latest version/],
-    [(f) => { f.active.deployments[0].versions[0].version_id = CANDIDATE; }, /sole active/],
+    [(f) => { f.active.deployments[1].versions[0].version_id = CANDIDATE; }, /sole active/],
     [(f) => { f.candidate.bindings[1].text = 'changed'; }, /binding drift/],
     [(f) => { f.previous.bindings[0].text = 'unexpected value'; }, /sensitive binding/],
     [(f) => { delete f.candidate.assets.asset_manifest_sha256; }, /manifest or routing/],
@@ -103,7 +105,7 @@ test('rejects inactive candidate if code, assets, runtime, bindings or traffic d
     [(f) => { f.staged.compatibility_flags = []; }, /artifact|runtime metadata/],
     [(f) => { f.staged.bindings.pop(); }, /binding metadata/],
     [(f) => { f.staged.number = 4; }, /Concurrent version/],
-    [(f) => { f.afterActive = { deployments: [{ id: deploymentId,
+    [(f) => { f.afterActive = { deployments: [{ id: deploymentId, created_on: '2026-12-20T14:01:00Z',
       versions: [{ version_id: stagedId, percentage: 100 }] }] }; }, /sole active/],
   ]) {
     const { state, request } = fixture();

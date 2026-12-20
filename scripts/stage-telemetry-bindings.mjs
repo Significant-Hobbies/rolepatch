@@ -81,7 +81,11 @@ function artifact(version) {
 }
 
 function assertActive(result) {
-  const active = result.deployments?.[0];
+  ensure(Array.isArray(result.deployments) && result.deployments.length > 0 &&
+    result.deployments.every((deployment) => Number.isFinite(Date.parse(deployment.created_on))),
+  'Missing deployment chronology');
+  const active = [...result.deployments].sort((left, right) =>
+    Date.parse(right.created_on) - Date.parse(left.created_on))[0];
   ensure(active?.versions?.length === 1 && active.versions[0].version_id === PREVIOUS &&
     active.versions[0].percentage === 100 && UUID.test(active.id), 'Previous version is not the sole active deployment');
   return active.id;
