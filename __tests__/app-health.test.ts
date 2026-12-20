@@ -28,11 +28,57 @@ describe('App Health endpoint summaries', () => {
       '/api/apply-agent/queue/:id'
     );
     expect(trustedRouteTemplate('/tailor/owner-job-slug/')).toBe('/tailor/:jobId');
-    expect(trustedRouteTemplate('/api/auth/sign-in/social')).toBe('/api/auth/:path*');
+    expect(trustedRouteTemplate('/api/auth/unknown/private-id')).toBe('/api/auth/:path*');
+    expect(trustedRouteTemplate('/api/auth/oauth2/token/private-id')).toBe('/api/auth/:path*');
     expect(trustedRouteTemplate('/api/auth/')).toBeNull();
     expect(trustedRouteTemplate('/api/auth//unknown')).toBeNull();
     expect(trustedRouteTemplate('/api/unknown/secret-id')).toBeNull();
     expect(trustedRouteTemplate('/blog/owner-slug/extra')).toBeNull();
+  });
+
+  it.each([
+    '/api/auth/callback/google',
+    '/api/auth/get-session',
+    '/api/auth/oauth2/authorize',
+    '/api/auth/oauth2/consent',
+    '/api/auth/oauth2/register',
+    '/api/auth/oauth2/token',
+    '/api/auth/sign-in/social',
+    '/api/auth/sign-out',
+  ])('uses only the fixed operation label for %s', (route) => {
+    expect(trustedRouteTemplate(route)).toBe(route);
+    expect(trustedRouteTemplate(`${route}/`)).toBe(route);
+  });
+
+  it.each([
+    ['/api/auth/oauth2/token', '/api/auth/oauth2/token'],
+    ['/api/auth/oauth2/private-client-id', '/api/auth/:path*'],
+  ])('sends one safe auth summary for %s', (pathname, route) => {
+    const waitUntil = vi.fn();
+    const request = new Request(
+      `https://rolepatch.com${pathname}?code=private-code&client_id=private-client-id`,
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer private-token' },
+        body: 'refresh_token=private-refresh-token',
+      }
+    );
+    observeRequest(
+      request,
+      new Response('private response', { status: 200 }),
+      1200,
+      { APP_HEALTH_INGEST_KEY: 'test-key-auth' },
+      { waitUntil }
+    );
+    expect(health.record).toHaveBeenCalledExactlyOnceWith({
+      method: 'POST',
+      route,
+      status_code: 200,
+      duration_ms: 1200,
+    });
+    expect(JSON.stringify(health.record.mock.calls)).not.toContain('private');
+    expect(health.flush).toHaveBeenCalledTimes(1);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
   });
 
   it('sends only the endpoint summary fields through the Worker SDK and waitUntil', () => {
