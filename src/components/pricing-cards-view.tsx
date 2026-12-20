@@ -96,6 +96,37 @@ export function PurchaseNotice({ mode }: { mode?: 'live_mode' | 'test_mode' | nu
   );
 }
 
+export function TokenUsageSummary() {
+  return (
+    <div className="mb-8 grid gap-3 md:grid-cols-3">
+      {[
+        {
+          title: 'Free reviewed workflow',
+          detail:
+            'Queue jobs, prepare packets, fill with the extension, and record receipts without spending tokens.',
+        },
+        {
+          title: 'Tokens fund AI work',
+          detail:
+            'Signed-in tailoring, cover letters, fit scoring, interview prep, outreach drafts and skills roadmaps use tokens.',
+        },
+        {
+          title: 'No subscription',
+          detail:
+            'Each pack is a one-time purchase. Guarded submit stays review-first and does not become unattended bulk apply.',
+        },
+      ].map((item) => (
+        <div key={item.title} className="rounded-xl border border-[var(--border)] bg-muted/20 p-4">
+          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+            {item.title}
+          </p>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">{item.detail}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PricingCardsView(
   view: ReturnType<typeof usePricingCardsSourceState> & {
     showPackAlerts?: boolean;
@@ -123,35 +154,7 @@ export function PricingCardsView(
       )}
 
       <PurchaseNotice mode={view.purchaseMode} />
-      <div className="mb-8 grid gap-3 md:grid-cols-3">
-        {[
-          {
-            title: 'Free reviewed workflow',
-            detail:
-              'Queue jobs, prepare packets, fill with the extension, and record receipts without spending tokens.',
-          },
-          {
-            title: 'Tokens fund AI work',
-            detail:
-              'Signed-in tailoring, cover letters, fit scoring, interview prep, outreach drafts and skills roadmaps use tokens.',
-          },
-          {
-            title: 'No subscription',
-            detail:
-              'Each pack is a one-time purchase. Guarded submit stays review-first and does not become unattended bulk apply.',
-          },
-        ].map((item) => (
-          <div
-            key={item.title}
-            className="rounded-xl border border-[var(--border)] bg-muted/20 p-4"
-          >
-            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-              {item.title}
-            </p>
-            <p className="mt-2 text-sm text-[var(--muted-foreground)]">{item.detail}</p>
-          </div>
-        ))}
-      </div>
+      <TokenUsageSummary />
 
       {view.showPackAlerts && !view.purchaseMode && (
         <p className="mx-auto mb-4 max-w-lg text-center text-sm text-[var(--muted-foreground)]">
