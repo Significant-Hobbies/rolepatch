@@ -100,14 +100,17 @@ export function usePricingCardsSourceState({
 export function PricingCards({
   balance,
   purchaseMode,
+  showPackAlerts,
   ...props
 }: Parameters<typeof usePricingCardsSourceState>[0] & {
+  showPackAlerts?: boolean;
   balance?: number | null;
   purchaseMode?: 'live_mode' | 'test_mode' | null;
 }) {
   return (
     <PricingCardsView
       {...usePricingCardsSourceState(props)}
+      showPackAlerts={showPackAlerts}
       balance={balance}
       purchaseMode={purchaseMode}
     />

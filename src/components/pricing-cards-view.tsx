@@ -26,6 +26,20 @@ const TOKEN_PACKS = [
   },
 ];
 
+function PackAlert({ pack }: { pack: (typeof TOKEN_PACKS)[number] }) {
+  const subject = `RolePatch pack alert - ${pack.name}`;
+  const body = `Please email me once when the ${pack.name} pack (${pack.tokens} tokens for ${pack.priceLabel}) is available.`;
+  return (
+    <a
+      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border)] px-2 text-center text-sm font-semibold text-foreground hover:bg-muted"
+      aria-label={`Request email alert for ${pack.name}`}
+      href={`mailto:team@rolepatch.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}
+    >
+      Request email alert
+    </a>
+  );
+}
+
 function PaymentSignIn(view: ReturnType<typeof usePricingCardsSourceState>) {
   return (
     <div className="mx-auto max-w-md rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-center text-sm text-foreground">
@@ -84,6 +98,7 @@ export function PurchaseNotice({ mode }: { mode?: 'live_mode' | 'test_mode' | nu
 
 export function PricingCardsView(
   view: ReturnType<typeof usePricingCardsSourceState> & {
+    showPackAlerts?: boolean;
     balance?: number | null;
     purchaseMode?: 'live_mode' | 'test_mode' | null;
   }
@@ -138,6 +153,12 @@ export function PricingCardsView(
         ))}
       </div>
 
+      {view.showPackAlerts && !view.purchaseMode && (
+        <p className="mx-auto mb-4 max-w-lg text-center text-sm text-[var(--muted-foreground)]">
+          Choose a pack to open an email draft. Send it to team@rolepatch.com for a one-time alert.
+          No resume or payment details needed.
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {TOKEN_PACKS.map((pack) => (
           <div
@@ -158,7 +179,9 @@ export function PricingCardsView(
 
             <div className="mt-6 flex-1" />
 
-            {!view.purchaseMode ? null : view.isGuest ? (
+            {!view.purchaseMode ? (
+              view.showPackAlerts && <PackAlert pack={pack} />
+            ) : view.isGuest ? (
               <Button
                 variant="ghost"
                 onClick={view.handleGuestSignIn}

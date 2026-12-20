@@ -45,6 +45,29 @@ describe('PricingCards', () => {
       );
       expect(screen.queryByRole('button', { name: /Buy|Sign in to purchase/ })).toBeNull();
       expect(screen.queryByText(/Buy packs when needed|Popular/)).toBeNull();
+      for (const [name, tokens, price] of [
+        ['Starter', 10, '$5'],
+        ['Pro', 30, '$12'],
+        ['Bulk', 100, '$30'],
+      ] as const) {
+        const link = screen.getByRole('link', { name: `Request email alert for ${name}` });
+        const draft = new URL(link.getAttribute('href') ?? '');
+        expect(draft.protocol).toBe('mailto:');
+        expect(draft.pathname).toBe('team@rolepatch.com');
+        expect([...draft.searchParams]).toEqual([
+          ['subject', `RolePatch pack alert - ${name}`],
+          [
+            'body',
+            'Please email me once when the ' +
+              name +
+              ' pack (' +
+              tokens +
+              ' tokens for ' +
+              price +
+              ') is available.',
+          ],
+        ]);
+      }
       expect(screen.getByText('Starter')).toBeVisible();
       expect(screen.getByText('Pro')).toBeVisible();
       expect(screen.getByText('Bulk')).toBeVisible();
@@ -52,6 +75,23 @@ describe('PricingCards', () => {
       expect(mockSignInSocial).not.toHaveBeenCalled();
     }
   );
+
+  it('keeps alert requests out of checkout and payment recovery', () => {
+    const { rerender } = render(<PublicPricingView balance={0} purchaseMode="live_mode" />);
+    function expectNoAlert() {
+      expect(screen.queryByRole('link', { name: /email alert/ })).toBeNull();
+      expect(screen.queryByText(/team@rolepatch.com/)).toBeNull();
+    }
+    expectNoAlert();
+    rerender(<PublicPricingView balance={0} purchaseMode="test_mode" />);
+    expectNoAlert();
+    rerender(
+      <PublicPricingView balance={0} payment={{ state: 'pending', paymentId: 'private' }} />
+    );
+    expectNoAlert();
+    rerender(<PublicPricingView balance={3} payment={{ state: 'completed' }} />);
+    expectNoAlert();
+  });
 
   it('distinguishes a guest from a signed-in account with zero tokens', () => {
     mockUseAuth.mockReturnValue({ isGuest: true });

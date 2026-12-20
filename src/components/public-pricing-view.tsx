@@ -79,6 +79,7 @@ export function PublicPricingView({
       <PricingCards
         purchaseMode={purchaseMode}
         balance={balance}
+        showPackAlerts={!purchaseMode && !payment}
         paymentVerified={payment?.state === 'completed'}
         resumeUnconfirmed={payment?.state === 'sign-in' && payment.unconfirmed}
         resumePaymentId={payment?.state === 'sign-in' ? payment.paymentId : undefined}
