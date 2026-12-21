@@ -102,12 +102,12 @@ export async function POST(request: Request) {
     } catch (error) {
       // Another delivery may have committed after our initial read. The payment
       // primary key and D1 rollback protect the balance even in that race.
-      const committed = await db.execute(paymentById);
       if (sessionId) {
         const decision = await checkLiveClaim(sessionId, grant);
         if (decision) return decision;
         if (await refundedHold(paymentId)) return new Response('Already refunded');
       }
+      const committed = await db.execute(paymentById);
       if (committed.rows.length === 0) throw error;
       // A matching live retry already returned above. The payment exists, but
       // it does not belong to this session. Never flag it as uncredited.
