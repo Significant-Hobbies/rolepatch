@@ -34,6 +34,20 @@ export default async function SignInPage({
         </CardHeader>
         <CardContent>
           <WorkspaceSignIn returnTo={destination} retry={Boolean(error)} />
+          {destination.split(/[?#]/, 1)[0] === '/resume-builder' && (
+            <div className="mt-5 border-t pt-4 text-sm leading-6">
+              <a
+                href="/tools/keywords"
+                referrerPolicy="no-referrer"
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Check résumé keywords without signing in
+              </a>
+              <p className="mt-1 text-muted-foreground">
+                Try a sample or compare your résumé with a job description in your browser.
+              </p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </main>
