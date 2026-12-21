@@ -566,3 +566,42 @@ it('does not alert or close a hold as uncredited after a real grant', async () =
   expect(alert).not.toHaveBeenCalled();
   expect(balance()).toBe(17);
 });
+
+it('requires reconciliation when a payment ID crosses live sessions', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  sql.exec(
+    "INSERT INTO live_checkout_sessions(session_id,user_id,product_id) VALUES ('session-2','buyer','starter-test')"
+  );
+  const first = { metadata: marked, checkout_session_id: 'session-1' };
+  const second = { metadata: marked, checkout_session_id: 'session-2' };
+  expect((await deliver('payment.succeeded', first)).status).toBe(200);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const conflict = await deliver('payment.succeeded', second);
+    expect(conflict.status).toBe(422);
+    expect(await conflict.text()).toContain('reconciliation');
+  }
+  expect(alert).not.toHaveBeenCalled();
+  expect(sql.prepare('SELECT * FROM pack_reviews').all()).toEqual([]);
+  expect(sql.prepare('SELECT * FROM live_checkout_claims').all()).toEqual([
+    { session_id: 'session-1', payment_id: 'payment-1' },
+  ]);
+  expect((await deliver('payment.succeeded', first)).status).toBe(200);
+  expect(balance()).toBe(27);
+  expect((await deliver('payment.succeeded', { ...second, payment_id: 'payment-2' })).status).toBe(
+    200
+  );
+  expect(balance()).toBe(37);
+});
+
+it('does not associate a previously recorded payment with an unused live checkout', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  sql.exec(`
+    INSERT INTO payments (id,user_id,product_id,amount_cents,tokens_granted,status)
+    VALUES ('payment-1','buyer','starter-test',500,10,'completed')
+  `);
+  const order = { metadata: marked, checkout_session_id: 'session-1' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect(balance()).toBe(17);
+  expect(sql.prepare('SELECT * FROM live_checkout_claims').all()).toEqual([]);
+  expect(alert).not.toHaveBeenCalled();
+});
