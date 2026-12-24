@@ -20,6 +20,11 @@ test('practise profile questions and save an answer without revealing it on relo
     );
   }
   await page.goto('/resume-builder/interviews');
+  const sort = page.getByLabel('Sort questions by');
+  await sort.selectOption('category');
+  await expect(page.getByRole('heading', { name: 'What did you ship?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sort descending' }).click();
+  await expect(page.getByRole('heading', { name: 'Why this role?' })).toBeVisible();
   await page.getByRole('button', { name: 'Show guide' }).click();
   await expect(page.getByText('Use one concrete example.')).toBeVisible();
   await page.getByRole('button', { name: 'Write answer' }).click();
@@ -36,7 +41,11 @@ test('practise profile questions and save an answer without revealing it on relo
   await expect(page.getByRole('heading', { name: 'What did you ship?' })).toBeVisible();
   await page.getByRole('button', { name: 'Add question' }).click();
   await page.getByLabel('Question', { exact: true }).fill('What surprised you?');
+  await page.getByLabel('Custom position').fill('1');
   await page.getByRole('button', { name: 'Save question' }).click();
+  await expect(page.getByRole('heading', { name: 'What surprised you?' })).toBeVisible();
+  await page.reload();
+  await sort.selectOption('custom');
   await expect(page.getByRole('heading', { name: 'What surprised you?' })).toBeVisible();
 });
 
@@ -51,6 +60,10 @@ test('MCP exposes the question filter and answer format', async ({ request }) =>
       name: 'rolepatch_career_records_list',
       inputSchema: expect.objectContaining({
         properties: expect.objectContaining({
+          sort_by: expect.objectContaining({
+            enum: ['id', 'category', 'company', 'question', 'answered', 'custom'],
+          }),
+          sort_direction: expect.objectContaining({ enum: ['asc', 'desc'] }),
           interview_only: expect.objectContaining({ type: 'boolean' }),
         }),
       }),

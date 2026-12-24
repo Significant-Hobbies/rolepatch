@@ -5,7 +5,16 @@ import { Label } from '@saas-maker/ui/components/label';
 import { Input } from '@saas-maker/ui/components/input';
 import { NativeSelect } from '@saas-maker/ui/components/native-controls';
 import { Textarea } from '@saas-maker/ui/components/textarea';
-import { ArrowLeft, ArrowRight, CircleCheck, Eye, Pencil, Plus } from 'lucide-react';
+import {
+  ArrowDownAZ,
+  ArrowUpZA,
+  ArrowLeft,
+  ArrowRight,
+  CircleCheck,
+  Eye,
+  Pencil,
+  Plus,
+} from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { callCareer } from '@/lib/actions/career-records';
 import type { CareerRecord } from '@/lib/career-tools';
@@ -20,6 +29,9 @@ export function InterviewRevision({
   profileId: string;
   onDirty: (dirty: boolean) => void;
 }) {
+  const [sort, setSort] = useState('id');
+  const [descending, setDescending] = useState(false);
+  const [savedRecord, setSavedRecord] = useState<{ id: string }>();
   const [items, setItems] = useState<CareerRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -30,6 +42,7 @@ export function InterviewRevision({
   const [draft, setDraft] = useState<CareerRecord | 'new'>();
   useEffect(() => {
     let active = true;
+    setLoading(true);
     async function load() {
       const rows: CareerRecord[] = [];
       let cursor: string | undefined;
@@ -37,6 +50,8 @@ export function InterviewRevision({
         const result = await callCareer('rolepatch_career_records_list', {
           profile_id: profileId,
           interview_only: true,
+          sort_by: sort,
+          sort_direction: descending ? 'desc' : 'asc',
           limit: 100,
           cursor,
         });
@@ -47,6 +62,7 @@ export function InterviewRevision({
         cursor = result.next_cursor ?? undefined;
       } while (cursor);
       setItems(rows);
+      if (savedRecord && !rows.some((row) => row.id === savedRecord.id)) setShown(false);
       setLoading(false);
     }
     load().catch(() => {
@@ -55,7 +71,7 @@ export function InterviewRevision({
     return () => {
       active = false;
     };
-  }, [profileId]);
+  }, [profileId, sort, descending, savedRecord]);
   const queue = items.filter(
     (item) => (!filter || topic(item) === filter) && (!missing || !answered(item))
   );
@@ -82,11 +98,8 @@ export function InterviewRevision({
         category={filter}
         cancel={() => edit()}
         saved={(record) => {
-          setItems((list) =>
-            [...list.filter((row) => row.id !== record.id), record].sort((a, b) =>
-              a.id < b.id ? -1 : 1
-            )
-          );
+          setLoading(true);
+          setSavedRecord({ id: record.id });
           if (filter !== topic(record)) setFilter('');
           if (answered(record)) setMissing(false);
           setSelected(record.id);
@@ -97,7 +110,7 @@ export function InterviewRevision({
     );
   return (
     <section aria-label="Interview practice" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <NativeSelect
           aria-label="Topic"
           value={filter}
@@ -105,13 +118,44 @@ export function InterviewRevision({
             setFilter(event.target.value);
             select('');
           }}
-          className="h-10 w-auto min-w-0 max-w-full sm:max-w-60 rounded-lg border bg-background px-3 text-sm"
+          className="h-10 w-full sm:w-auto min-w-0 max-w-full sm:max-w-60 rounded-lg border bg-background px-3 text-sm"
         >
           <option value="">All topics</option>
           {Array.from(new Set(items.map(topic))).map((name) => (
             <option key={name}>{name}</option>
           ))}
         </NativeSelect>
+        <div className="flex min-w-0 items-center gap-1">
+          <NativeSelect
+            aria-label="Sort questions by"
+            className="h-10 min-w-0 w-full sm:w-auto rounded-lg border bg-background px-2 text-sm"
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value);
+              select('');
+            }}
+          >
+            <option value="id">Original order</option>
+            <option value="category">Topic</option>
+            <option value="company">Company</option>
+            <option value="question">Question</option>
+            <option value="answered">Answered</option>
+            <option value="custom">Custom order</option>
+          </NativeSelect>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-10 shrink-0"
+            aria-label={descending ? 'Sort ascending' : 'Sort descending'}
+            title={descending ? 'Sort ascending' : 'Sort descending'}
+            onClick={() => {
+              setDescending(!descending);
+              select('');
+            }}
+          >
+            {descending ? <ArrowUpZA /> : <ArrowDownAZ />}
+          </Button>
+        </div>
         <Button
           variant={missing ? 'secondary' : 'outline'}
           aria-pressed={missing}
@@ -280,7 +324,10 @@ function QuestionEditor({
           employer: field('company'),
           value: field('answer'),
           summary: field('guide'),
+          ...(field('position') ? { interview_order: Number(field('position')) } : {}),
         },
+        clear_fields:
+          !field('position') && record?.data.interview_order ? ['interview_order'] : undefined,
       });
       if (!result.ok) {
         setError(result.error);
@@ -324,6 +371,17 @@ function QuestionEditor({
             maxLength={8000}
             defaultValue={record?.data.value}
             placeholder="Write it the way you’d say it out loud."
+          />
+        </Label>
+        <Label className="grid gap-2">
+          Custom position
+          <Input
+            name="position"
+            type="number"
+            min={1}
+            max={1000000}
+            defaultValue={record?.data.interview_order}
+            placeholder="Unnumbered questions come last"
           />
         </Label>
         {error && <p role="alert">{error}</p>}

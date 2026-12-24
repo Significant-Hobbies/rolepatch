@@ -51,12 +51,12 @@ export function RecruiterReplyRoutingCard({ address, events }: RecruiterReplyRou
     <section className="mb-12 rounded-2xl border border-[var(--border)]/60 bg-[var(--card)] p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/5 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-accent">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/5 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
             <Mail className="h-3.5 w-3.5" />
             Reply routing
           </div>
           <h2 className="text-xl font-bold">Recruiter replies</h2>
-          <p className="mt-1 max-w-2xl text-xs font-medium text-[var(--muted-foreground)] opacity-75">
+          <p className="mt-1 max-w-2xl text-xs font-medium text-[var(--muted-foreground)]">
             Forward recruiter emails here. RolePatch links confident replies to applications and
             updates interview, offer, or rejection status.
           </p>
@@ -76,7 +76,7 @@ export function RecruiterReplyRoutingCard({ address, events }: RecruiterReplyRou
         </Button>
       </div>
 
-      <div className="mt-4 rounded-xl border border-[var(--border)] bg-muted/20 px-3 py-2 font-mono text-xs text-foreground">
+      <div className="mt-4 rounded-xl border border-[var(--border)] bg-muted/20 px-3 py-2 font-mono text-xs text-foreground [overflow-wrap:anywhere]">
         {address}
       </div>
 

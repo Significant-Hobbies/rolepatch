@@ -43,6 +43,15 @@ export const careerData = z.strictObject({
   source_urls: links.optional(),
   verification_status: z.enum(verificationStatuses).optional(),
   value: prose.optional(),
+  interview_order: z
+    .number()
+    .int()
+    .min(1)
+    .max(1_000_000)
+    .optional()
+    .describe(
+      'Custom interview position. Smaller numbers come first by default. Clear with clear_fields.'
+    ),
 });
 export type CareerData = z.infer<typeof careerData>;
 /** A draft summary is separate from the approved claim. Adding a citation does
@@ -54,7 +63,7 @@ export function careerClaimChanged(before: CareerData, after: CareerData) {
   if (lostEvidence) return true;
   return (Object.keys(careerData.shape) as (keyof CareerData)[]).some(
     (key) =>
-      !['summary', 'source_urls', 'verification_status'].includes(key) &&
+      !['summary', 'source_urls', 'verification_status', 'interview_order'].includes(key) &&
       JSON.stringify(before[key]) !== JSON.stringify(after[key])
   );
 }
@@ -140,10 +149,20 @@ export const careerSchemas = {
   }),
   rolepatch_profiles_archive: z.strictObject({ ...profile, ...revision }),
   rolepatch_career_records_list: z.strictObject({
+    sort_by: z
+      .enum(['id', 'category', 'company', 'question', 'answered', 'custom'])
+      .optional()
+      .describe(
+        'Default id. Category uses context, company uses employer, question uses title, answered checks value (unanswered first), custom uses interview_order (unset last). Ties use ID.'
+      ),
+    sort_direction: z
+      .enum(['asc', 'desc'])
+      .optional()
+      .describe('Default asc. Keep sort and filters unchanged when using next_cursor.'),
     interview_only: z
       .boolean()
       .optional()
-      .describe('Only Interview Q&A records, in ID order. Filter by company or topic with query.'),
+      .describe('Only Interview Q&A records. Filter by company or topic with query.'),
     ...profile,
     ...page,
     ...sensitive,
@@ -183,7 +202,7 @@ export const careerTools = (Object.keys(careerSchemas) as CareerToolName[]).map(
       'Search and filter career records within one profile. Use interview_only for Interview Q&A. Continue from next_cursor.',
     rolepatch_career_records_get: 'Read one owned career record by profile and record ID.',
     rolepatch_career_records_upsert:
-      'Create or patch one career record. For Interview Q&A use kind answer, ID prefixed with interview:, question as title, data.context for topic, data.employer for company, data.summary for a hint and data.value for the personal answer. Omitted data fields retain their values. Use clear_fields for explicit removal. Use an explicit stable ID. Revisions are required for edits. Preserve original text when editing approved wording.',
+      'Create or patch one career record. For Interview Q&A use kind answer, ID prefixed with interview:, question as title, data.context for topic, data.employer for company, data.summary for a hint and data.value for the personal answer and data.interview_order for custom sorting. Omitted data fields retain their values. Use clear_fields for explicit removal. Use an explicit stable ID. Revisions are required for edits. Preserve original text when editing approved wording.',
     rolepatch_career_records_bulk_upsert:
       'Import up to 50 career records (including Interview Q&A using the upsert format) in order with per-item results. Put referenced roles or projects first.',
     rolepatch_career_records_delete:

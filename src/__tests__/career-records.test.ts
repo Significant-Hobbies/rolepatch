@@ -22,7 +22,7 @@ let owner: string | null;
 type Statement = { sql: string; args?: (string | number | null)[] };
 function execute({ sql, args = [] }: Statement) {
   const statement = sqlite.prepare(sql);
-  if (/^\s*SELECT/i.test(sql)) return { rows: statement.all(...args), rowsAffected: 0 };
+  if (/^\s*(SELECT|WITH)/i.test(sql)) return { rows: statement.all(...args), rowsAffected: 0 };
   // D1 reports all changes, including statements executed by SQLite triggers.
   const changes = () => Number(sqlite.prepare('SELECT total_changes() AS count').all()[0].count);
   const before = changes();
@@ -580,4 +580,72 @@ it('limits interview revision to active, visible questions in the owned profile 
   ).toMatchObject({ records: [{ id: 'interview:02' }], next_cursor: null });
   owner = 'other';
   expect(await callCareer('rolepatch_career_records_list', args)).toMatchObject({ ok: false });
+});
+
+it('orders the whole interview set before pagination with stable ties and private cursors', async () => {
+  const { id: profile_id } = await createProfile();
+  const base = { profile_id, interview_only: true };
+  for (const [i, title] of ['Zulu', 'Beta', 'alpha', 'Hidden'].entries()) {
+    const sensitive = i === 3;
+    expect(
+      await callCareer('rolepatch_career_records_upsert', {
+        profile_id,
+        id: `interview:${i}`,
+        kind: 'answer',
+        title,
+        sensitive,
+        include_sensitive: sensitive,
+        data: {
+          employer: ['Zen', 'ACME', 'Acme', 'Secret'][i],
+          context: ['Product', 'Career', 'AI', 'Private'][i],
+          value: i === 1 ? 'Example' : ' \n',
+          interview_order: [10, 2, undefined, 1][i],
+        },
+      })
+    ).toMatchObject({ ok: true });
+  }
+  for (const [sort_by, order] of Object.entries({
+    id: [0, 1, 2],
+    company: [1, 2, 0],
+    category: [2, 1, 0],
+    question: [2, 1, 0],
+    answered: [0, 2, 1],
+    custom: [1, 0, 2],
+  })) {
+    for (const sort_direction of ['asc', 'desc']) {
+      const expected =
+        sort_direction === 'asc' ? order : sort_by === 'custom' ? [0, 1, 2] : [...order].reverse();
+      let cursor: string | undefined;
+      for (const [index, n] of expected.entries()) {
+        const id = `interview:${n}`;
+        const result = await callCareer('rolepatch_career_records_list', {
+          ...base,
+          sort_by,
+          sort_direction,
+          limit: 1,
+          cursor,
+        });
+        expect(result).toMatchObject({ records: [{ id }], next_cursor: index === 2 ? null : id });
+        cursor = id;
+      }
+    }
+  }
+  expect(
+    await callCareer('rolepatch_career_records_list', {
+      ...base,
+      sort_by: 'company',
+      query: 'acme',
+      cursor: 'interview:1',
+    })
+  ).toMatchObject({ records: [{ id: 'interview:2' }] });
+  expect(
+    await callCareer('rolepatch_career_records_list', {
+      ...base,
+      sort_by: 'custom',
+      cursor: 'interview:3',
+    })
+  ).toMatchObject({ records: [] });
+  expect(
+    await callCareer('rolepatch_career_records_list', { ...base, sort_by: 'invalid' })
+  ).toMatchObject({ ok: false });
 });

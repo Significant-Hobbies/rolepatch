@@ -158,7 +158,7 @@ export function StashList({ serverEntries }: StashListProps) {
             returnFocus.current = event.currentTarget;
             openNew();
           }}
-          className="product-primary-action px-4 py-2 text-sm font-medium rounded-lg border border-[var(--border)] text-foreground transition-colors"
+          className="px-4 py-2 text-sm font-medium rounded-lg"
         >
           + Add experience
         </Button>

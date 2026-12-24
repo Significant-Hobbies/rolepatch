@@ -15,6 +15,13 @@ async function expectNoHorizontalScroll(page: Page) {
 }
 
 test.describe('mobile (390px)', () => {
+  test('the recruiter reply address wraps within Apply queue', async ({ page, workspace }) => {
+    await workspace.signIn();
+    await page.goto('/jobs/queue');
+    await expect(page.getByRole('heading', { name: 'Recruiter replies' })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+
   test('Jobs has visible primary links and an accessible workspace menu', async ({
     page,
     workspace,

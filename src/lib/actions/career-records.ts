@@ -77,11 +77,10 @@ async function listProfiles(user: string, input: Input<'rolepatch_profiles_list'
 }
 async function listRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
   const limit = input.limit ?? 50;
-  let sql = `${recordQuery} AND id>? AND (? OR archived_at IS NULL) AND (? OR sensitive=0)`;
+  let sql = `${recordQuery} AND (? OR archived_at IS NULL) AND (? OR sensitive=0)`;
   const args: Arg[] = [
     user,
     input.profile_id,
-    input.cursor ?? '',
     Number(!!input.include_archived),
     Number(!!input.include_sensitive),
   ];
@@ -94,10 +93,34 @@ async function listRecords(user: string, input: Input<'rolepatch_career_records_
     sql += ' AND (instr(lower(title),lower(?))>0 OR instr(lower(data_json),lower(?))>0)';
     args.push(input.query, input.query);
   }
-  const result = await db.execute({
-    sql: `${sql} ORDER BY id LIMIT ?`,
-    args: [...args, limit + 1],
-  });
+  const desc = input.sort_direction === 'desc';
+  const direction = desc ? 'DESC' : 'ASC';
+  const comparison = desc ? '<' : '>';
+  const sort = input.sort_by ?? 'id';
+  if (sort === 'id') {
+    if (input.cursor) {
+      sql += ` AND id ${comparison} ?`;
+      args.push(input.cursor);
+    }
+    sql += ` ORDER BY id ${direction}`;
+  } else {
+    // Resolve the cursor only inside this same visible result set. No answer text in cursors.
+    const expression = {
+      category: "lower(coalesce(nullif(json_extract(data_json,'$.context'),''),'General'))",
+      company: "lower(coalesce(json_extract(data_json,'$.employer'),''))",
+      question: 'lower(title)',
+      answered:
+        "length(trim(coalesce(json_extract(data_json,'$.value'),''),char(9,10,11,12,13,32,160))) > 0",
+      custom: `coalesce(json_extract(data_json,'$.interview_order'),${desc ? 0 : 1000001})`,
+    }[sort];
+    sql = `WITH visible AS (SELECT *, ${expression} AS sort_key FROM (${sql})) SELECT * FROM visible`;
+    if (input.cursor) {
+      sql += ` WHERE (sort_key,id) ${comparison} (SELECT sort_key,id FROM visible WHERE id=?)`;
+      args.push(input.cursor);
+    }
+    sql += ` ORDER BY sort_key ${direction},id ${direction}`;
+  }
+  const result = await db.execute({ sql: `${sql} LIMIT ?`, args: [...args, limit + 1] });
   const { items, next_cursor } = pageOf(result.rows.map(recordRow), limit);
   return { ok: true as const, records: items, next_cursor };
 }
