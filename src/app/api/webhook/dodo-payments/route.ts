@@ -106,10 +106,12 @@ export async function POST(request: Request) {
         const decision = await checkLiveClaim(sessionId, grant);
         if (decision) return decision;
         if (await refundedHold(paymentId)) return new Response('Already refunded');
-        throw error;
       }
       const committed = await db.execute(paymentById);
       if (committed.rows.length === 0) throw error;
+      // A matching live retry already returned above. The payment exists, but
+      // it does not belong to this session. Never flag it as uncredited.
+      if (sessionId) return new Response('Live payment requires reconciliation', { status: 422 });
       return new Response('Already processed', { status: 200 });
     }
   }
