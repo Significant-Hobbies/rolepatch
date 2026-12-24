@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { getAuth } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { getDodoMode, getProductId, isTokenPack } from '@/lib/token-config';
+import { getDodoMode, getProductId, isLiveCheckoutPaused, isTokenPack } from '@/lib/token-config';
 
 const checkoutStatus = {
   not_configured: 503,
@@ -130,6 +130,15 @@ export async function POST(request: NextRequest) {
   }
 
   const productId = getProductId(packId);
+  if (isLiveCheckoutPaused(process.env)) {
+    return checkoutErrorResponse(
+      new CheckoutServiceError(
+        'not_configured',
+        'Purchases are paused. No payment was taken.',
+        false
+      )
+    );
+  }
   if (!productId) {
     return checkoutErrorResponse(
       new CheckoutServiceError(

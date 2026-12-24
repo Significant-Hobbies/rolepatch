@@ -320,3 +320,17 @@ it('confirms only the signed-in buyer’s exact settled payment, even across del
   await deliver('refund.succeeded', { payment_id: 'pay_next' });
   expect(await pricing(query)).toMatchObject({ balance: 27, payment: { state: 'refunded' } });
 });
+
+it('settles and reverses signed in-flight orders while new live checkout is paused', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'false');
+  const metadata = { user_id: 'buyer', rolepatch_mode: 'live_mode' };
+  for (let i = 0; i < 2; i++) {
+    expect((await deliver('payment.succeeded', { metadata })).status).toBe(200);
+    expect(balance()).toBe(27);
+  }
+  for (let i = 0; i < 2; i++) {
+    expect((await deliver('refund.succeeded')).status).toBe(200);
+    expect(balance()).toBe(17);
+  }
+});
