@@ -33,6 +33,66 @@ beforeEach(() => {
 });
 
 describe('PricingCards', () => {
+  it.each([true, false])(
+    'directs visitors to a free tool while purchases are paused (guest %s)',
+    (isGuest) => {
+      mockUseAuth.mockReturnValue({ isGuest });
+      render(<PublicPricingView balance={3} />);
+      expect(screen.getByText(/Token purchases are paused/)).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Check resume keywords for free' })).toHaveAttribute(
+        'href',
+        '/tools/keywords'
+      );
+      expect(screen.queryByRole('button', { name: /Buy|Sign in to purchase/ })).toBeNull();
+      expect(screen.queryByText(/Buy packs when needed|Popular/)).toBeNull();
+      for (const [name, tokens, price] of [
+        ['Starter', 10, '$5'],
+        ['Pro', 30, '$12'],
+        ['Bulk', 100, '$30'],
+      ] as const) {
+        const link = screen.getByRole('link', { name: `Request email alert for ${name}` });
+        const draft = new URL(link.getAttribute('href') ?? '');
+        expect(draft.protocol).toBe('mailto:');
+        expect(draft.pathname).toBe('team@rolepatch.com');
+        expect([...draft.searchParams]).toEqual([
+          ['subject', `RolePatch pack alert - ${name}`],
+          [
+            'body',
+            'Please email me once when the ' +
+              name +
+              ' pack (' +
+              tokens +
+              ' tokens for ' +
+              price +
+              ') is available.',
+          ],
+        ]);
+      }
+      expect(screen.getByText('Starter')).toBeVisible();
+      expect(screen.getByText('Pro')).toBeVisible();
+      expect(screen.getByText('Bulk')).toBeVisible();
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockSignInSocial).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps alert requests out of checkout and payment recovery', () => {
+    const { rerender } = render(<PublicPricingView balance={0} purchaseMode="live_mode" />);
+    function expectNoAlert() {
+      expect(screen.queryByRole('link', { name: /email alert/ })).toBeNull();
+      expect(screen.queryByText(/team@rolepatch.com/)).toBeNull();
+    }
+    expectNoAlert();
+    rerender(<PublicPricingView balance={0} purchaseMode="test_mode" />);
+    expectNoAlert();
+    rerender(
+      <PublicPricingView balance={0} payment={{ state: 'pending', paymentId: 'private' }} />
+    );
+    expectNoAlert();
+    rerender(<PublicPricingView balance={3} payment={{ state: 'completed' }} />);
+    expectNoAlert();
+  });
+
   it('distinguishes a guest from a signed-in account with zero tokens', () => {
     mockUseAuth.mockReturnValue({ isGuest: true });
     const { rerender } = render(<PublicPricingView balance={0} />);
@@ -51,7 +111,7 @@ describe('PricingCards', () => {
   });
 
   it('explains apply-agent workflow pricing without subscription claims', () => {
-    render(<PricingCards paymentVerified={false} />);
+    render(<PricingCards paymentVerified={false} purchaseMode="live_mode" />);
 
     expect(screen.getByText('Free reviewed workflow')).toBeDefined();
     expect(screen.getByText(/Queue jobs, prepare packets, fill with the extension/i)).toBeDefined();
@@ -73,7 +133,7 @@ describe('PricingCards', () => {
       )
     );
 
-    render(<PricingCards paymentVerified={false} />);
+    render(<PricingCards paymentVerified={false} purchaseMode="live_mode" />);
 
     await user.click(screen.getAllByRole('button', { name: 'Buy' })[0]);
 
@@ -96,7 +156,7 @@ describe('PricingCards', () => {
       data: { redirect: true, url: 'https://accounts.google.com/' },
     });
 
-    render(<PricingCards paymentVerified={false} />);
+    render(<PricingCards paymentVerified={false} purchaseMode="live_mode" />);
 
     await user.click(screen.getAllByRole('button', { name: 'Sign in to purchase' })[0]);
 

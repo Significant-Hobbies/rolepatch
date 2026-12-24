@@ -15,7 +15,7 @@ const TOKEN_PACKS = [
     tokens: 30,
     priceLabel: '$12',
     perToken: '$0.40',
-    popular: true,
+    featured: true,
   },
   {
     id: 'bulk' as const,
@@ -25,6 +25,20 @@ const TOKEN_PACKS = [
     perToken: '$0.30',
   },
 ];
+
+function PackAlert({ pack }: { pack: (typeof TOKEN_PACKS)[number] }) {
+  const subject = `RolePatch pack alert - ${pack.name}`;
+  const body = `Please email me once when the ${pack.name} pack (${pack.tokens} tokens for ${pack.priceLabel}) is available.`;
+  return (
+    <a
+      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--border)] px-2 text-center text-sm font-semibold text-foreground hover:bg-muted"
+      aria-label={`Request email alert for ${pack.name}`}
+      href={`mailto:team@rolepatch.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}
+    >
+      Request email alert
+    </a>
+  );
+}
 
 function PaymentSignIn(view: ReturnType<typeof usePricingCardsSourceState>) {
   return (
@@ -59,8 +73,66 @@ function AccountBalance({ balance }: { balance?: number | null }) {
   );
 }
 
+export function PurchaseNotice({ mode }: { mode?: 'live_mode' | 'test_mode' | null }) {
+  return (
+    <>
+      {!mode && (
+        <div className="mb-8 rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-center">
+          <p className="text-sm font-medium text-foreground">
+            Token purchases are paused. You can still use your existing tokens.
+          </p>
+          <a
+            className="mt-1 inline-flex min-h-[44px] items-center text-sm font-semibold text-foreground underline underline-offset-4"
+            href="/tools/keywords"
+          >
+            Check resume keywords for free
+          </a>
+        </div>
+      )}
+      {mode === 'test_mode' && (
+        <p className="mb-8 text-center">Test checkout only. No real payments.</p>
+      )}
+    </>
+  );
+}
+
+export function TokenUsageSummary() {
+  return (
+    <div className="mb-8 grid gap-3 md:grid-cols-3">
+      {[
+        {
+          title: 'Free reviewed workflow',
+          detail:
+            'Queue jobs, prepare packets, fill with the extension, and record receipts without spending tokens.',
+        },
+        {
+          title: 'Tokens fund AI work',
+          detail:
+            'Signed-in tailoring, cover letters, fit scoring, interview prep, outreach drafts and skills roadmaps use tokens.',
+        },
+        {
+          title: 'No subscription',
+          detail:
+            'Each pack is a one-time purchase. Guarded submit stays review-first and does not become unattended bulk apply.',
+        },
+      ].map((item) => (
+        <div key={item.title} className="rounded-xl border border-[var(--border)] bg-muted/20 p-4">
+          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+            {item.title}
+          </p>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">{item.detail}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PricingCardsView(
-  view: ReturnType<typeof usePricingCardsSourceState> & { balance?: number | null }
+  view: ReturnType<typeof usePricingCardsSourceState> & {
+    showPackAlerts?: boolean;
+    balance?: number | null;
+    purchaseMode?: 'live_mode' | 'test_mode' | null;
+  }
 ) {
   'use no memo';
   if (view.resumingPayment) return <PaymentSignIn {...view} />;
@@ -81,52 +153,25 @@ export function PricingCardsView(
         </div>
       )}
 
-      <div className="mb-8 grid gap-3 md:grid-cols-3">
-        {[
-          {
-            title: 'Free reviewed workflow',
-            detail:
-              'Queue jobs, prepare packets, fill with the extension, and record receipts without spending tokens.',
-          },
-          {
-            title: 'Tokens fund AI work',
-            detail:
-              'Signed-in tailoring, cover letters, fit scoring, interview prep, outreach drafts and skills roadmaps use tokens.',
-          },
-          {
-            title: 'No subscription',
-            detail:
-              'Buy packs when needed. Guarded submit stays review-first and does not become unattended bulk apply.',
-          },
-        ].map((item) => (
-          <div
-            key={item.title}
-            className="rounded-xl border border-[var(--border)] bg-muted/20 p-4"
-          >
-            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-              {item.title}
-            </p>
-            <p className="mt-2 text-sm text-[var(--muted-foreground)]">{item.detail}</p>
-          </div>
-        ))}
-      </div>
+      <PurchaseNotice mode={view.purchaseMode} />
+      <TokenUsageSummary />
 
+      {view.showPackAlerts && !view.purchaseMode && (
+        <p className="mx-auto mb-4 max-w-lg text-center text-sm text-[var(--muted-foreground)]">
+          Choose a pack to open an email draft. Send it to team@rolepatch.com for a one-time alert.
+          No resume or payment details needed.
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {TOKEN_PACKS.map((pack) => (
           <div
             key={pack.id}
             className={`relative rounded-xl border p-6 flex flex-col transition-colors ${
-              pack.popular
+              view.purchaseMode && pack.featured
                 ? 'border-[var(--accent)]/50 bg-[var(--accent)]/5'
                 : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--muted-foreground)]/30'
             }`}
           >
-            {pack.popular && (
-              <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-[var(--accent)] text-[11px] font-semibold text-white uppercase tracking-wide">
-                Popular
-              </span>
-            )}
-
             <h3 className="text-lg font-bold text-foreground">{pack.name}</h3>
             <div className="mt-3">
               <span className="text-3xl font-black text-foreground">{pack.priceLabel}</span>
@@ -137,7 +182,9 @@ export function PricingCardsView(
 
             <div className="mt-6 flex-1" />
 
-            {view.isGuest ? (
+            {!view.purchaseMode ? (
+              view.showPackAlerts && <PackAlert pack={pack} />
+            ) : view.isGuest ? (
               <Button
                 variant="ghost"
                 onClick={view.handleGuestSignIn}
@@ -151,7 +198,7 @@ export function PricingCardsView(
                 onClick={() => view.handleBuy(pack.id)}
                 disabled={view.loadingPack !== null}
                 className={`w-full min-h-[44px] py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-40 ${
-                  pack.popular
+                  pack.featured
                     ? 'bg-[var(--accent)] text-white hover:bg-[var(--accent)]/90'
                     : 'bg-white text-gray-900 hover:bg-gray-200'
                 }`}
