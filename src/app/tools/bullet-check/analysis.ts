@@ -58,7 +58,6 @@ const VERB_TENSE_HINT_RE = /\b(ing)\b/i; // "managing" instead of "managed"
 
 function analyzeBullet(raw: string): BulletReport {
   const text = raw.trim();
-  const _lower = text.toLowerCase();
   const firstWord = (text.split(/\s+/)[0] ?? '').replace(/[^a-zA-Z-]/g, '').toLowerCase();
 
   const checks: Check[] = [];
@@ -66,13 +65,15 @@ function analyzeBullet(raw: string): BulletReport {
   const startsWithStrong = STRONG_VERBS.includes(firstWord);
   const startsWithWeak = WEAK_VERBS.has(firstWord);
   checks.push({
-    ok: startsWithStrong || !startsWithWeak,
+    ok: Boolean(firstWord) && !startsWithWeak,
     label: 'Starts with a strong action verb',
-    detail: startsWithStrong
-      ? `“${firstWord}” is a great opener.`
-      : startsWithWeak
-        ? `“${firstWord}” is vague — try a verb like ${STRONG_VERBS.slice(0, 4).join(', ')}.`
-        : `“${firstWord}” is fine but consider stronger options.`,
+    detail: !firstWord
+      ? 'Lead with an action verb before the metric.'
+      : startsWithStrong
+        ? `“${firstWord}” is a great opener.`
+        : startsWithWeak
+          ? `“${firstWord}” is vague — try a verb like ${STRONG_VERBS.slice(0, 4).join(', ')}.`
+          : `“${firstWord}” is fine but consider stronger options.`,
   });
 
   checks.push({
@@ -121,9 +122,23 @@ function analyzeBullet(raw: string): BulletReport {
   return { raw, score, checks };
 }
 
+// Require a separator after numbering so a leading decimal remains a metric.
+export function analyzeBullets(input: string) {
+  return input
+    .split(/\n+/)
+    .map((line) =>
+      line
+        .replace(/^[-•*\s]+/, '')
+        .replace(/^(?:\d+[.)]|\(\d+\))(?=\s|$)/, '')
+        .trim()
+    )
+    .filter(Boolean)
+    .map(analyzeBullet);
+}
+
 const PLACEHOLDER = `Built dashboard for support team
 Managed deployment pipeline
 Reduced API p99 latency from 410ms to 95ms (-77%) by adding read replicas
 I was responsible for handling team standups`;
 
-export { PLACEHOLDER, analyzeBullet };
+export { PLACEHOLDER };
