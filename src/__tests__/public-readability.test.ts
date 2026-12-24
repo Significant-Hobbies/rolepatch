@@ -15,11 +15,26 @@ describe('source-backed public readability', () => {
       expect(publicSourceMarkdown(`/blog/${post.slug}`)).toContain(
         absoluteMarkdownLinks(post.content, `${origin}/blog/${post.slug}`)
       );
-    expect(publicSourceMarkdown('/pricing')).toContain('$30');
+    const pricing = publicSourceMarkdown('/pricing');
+    expect(pricing).toContain('$30');
+    expect(pricing).toContain('New accounts start with 3 free tokens');
+    expect(pricing).not.toContain('tokens remaining');
+    expect(pricing).toContain('skills roadmaps');
+    expect(pricing).toContain('1 token per batch of up to 20 jobs');
+    expect(pricing).toContain('Regenerating a roadmap costs another token');
+    expect(pricing).toContain('If a refinement leaves your draft unchanged');
     expect(publicSourceMarkdown('/proof')).toContain('No proof evidence yet');
     expect(publicSourceMarkdown('/tools/bullet-check')).toContain('analyzed');
     expect(publicSourceMarkdown('/')).toContain('PDF · DOCX · Markdown');
     expect(publicSourceMarkdown('/')).toContain('One base resume. One specific role.');
+  });
+  it('describes guest browser tools and signed-in AI tailoring consistently', () => {
+    for (const path of ['/', '/faq', '/pricing']) {
+      const markdown = publicSourceMarkdown(path);
+      expect(markdown).toContain('without signing in');
+      expect(markdown).toMatch(/sign in[^.]*tailor/i);
+      expect(markdown).not.toMatch(/tailor[^.]*as a guest/i);
+    }
   });
   it('never reads saved browser state or includes personal workspace routes', async () => {
     localStorage.setItem('resume-tailor-snippets', JSON.stringify([{ body: 'PRIVATE_CANARY' }]));

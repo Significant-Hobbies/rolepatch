@@ -67,7 +67,7 @@
       "label": "check keywords free",
       "href": "/tools/keywords"
     },
-    "note": "Try the keyword checker without signing in, or sign in to tailor your resume.",
+    "note": "Check keywords free without signing in. Sign in to tailor your resume.",
     "window": {
       "title": "Illustrative draft",
       "src": "patch-stage.webp",
@@ -129,11 +129,11 @@
           "type": "statement",
           "eyebrow": "start with one application",
           "title": "a workspace first. *an account when you need it.*",
-          "lede": "Start in your browser. Google sign-in adds account storage and three starting tokens. Signed-in AI operations use tokens.",
+          "lede": "Sign in with Google to tailor and save your work across devices. New accounts start with 3 free tokens.",
           "points": [
             {
-              "title": "guest workspace",
-              "body": "Bring a resume and a job. Review and export in this browser. Guest data stays in this browser. Clearing browser storage removes guest records."
+              "title": "resume workspace",
+              "body": "Sign in to prepare a role-specific resume with AI, review every change and save your drafts."
             },
             {
               "title": "free browser tools",
@@ -141,7 +141,7 @@
             },
             {
               "title": "no subscription.",
-              "body": "Tailoring and supporting AI drafts use account tokens."
+              "body": "When signed in, each resume tailoring or skills roadmap uses 1 token."
             }
           ]
         }
