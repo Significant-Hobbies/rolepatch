@@ -88,7 +88,7 @@ test('reordering preserves a confirmed answer and clearing it removes verificati
     workspace.userId,
     profile,
     'interview:verified',
-    'Why?',
+    'Why this\r\nrole?',
     JSON.stringify({ value: 'My answer', verification_status: 'user_confirmed' })
   );
   const data = () =>

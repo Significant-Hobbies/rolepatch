@@ -43,7 +43,7 @@ export function InterviewRevision({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    async function load() {
+    async function load(canRetry = true): Promise<void> {
       const rows: CareerRecord[] = [];
       let cursor: string | undefined;
       do {
@@ -56,6 +56,7 @@ export function InterviewRevision({
           cursor,
         });
         if (!active) return;
+        if (!result.ok && result.code === 'invalid_cursor' && canRetry) return load(false);
         if (!result.ok || !('records' in result) || !result.records)
           throw new Error('Unexpected career record response.');
         rows.push(...result.records);
@@ -315,7 +316,11 @@ function questionPatch(form: FormData, record?: CareerRecord) {
   const position = field('position');
   if (position) data.interview_order = Number(position);
   else if (record?.data.interview_order) clear_fields.push('interview_order');
-  return { title: field('question'), data, clear_fields };
+  const question = field('question');
+  // Textareas normalize line endings. Preserve unchanged MCP titles byte for byte.
+  const title =
+    record && question === record.title.replace(/\r\n?/g, '\n') ? record.title : question;
+  return { title, data, clear_fields };
 }
 
 function QuestionEditor({
