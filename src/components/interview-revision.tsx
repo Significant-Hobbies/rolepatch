@@ -291,6 +291,33 @@ export function InterviewRevision({
   );
 }
 
+function questionPatch(form: FormData, record?: CareerRecord) {
+  const field = (key: string) => String(form.get(key) ?? '').trim();
+  const data: CareerData = {};
+  const clear_fields: (keyof CareerData)[] = [];
+  for (const [key, name] of [
+    ['context', 'topic'],
+    ['employer', 'company'],
+    ['value', 'answer'],
+    ['summary', 'guide'],
+  ] as const) {
+    const value = field(name);
+    const previous = record?.data[key] ?? '';
+    const normalized = previous.replace(/\r\n?/g, '\n').trim();
+    if (
+      value ===
+      (key === 'context' || key === 'employer' ? normalized.replaceAll('\n', '') : normalized)
+    )
+      continue;
+    if (value) data[key] = value;
+    else clear_fields.push(key);
+  }
+  const position = field('position');
+  if (position) data.interview_order = Number(position);
+  else if (record?.data.interview_order) clear_fields.push('interview_order');
+  return { title: field('question'), data, clear_fields };
+}
+
 function QuestionEditor({
   profileId,
   record,
@@ -309,30 +336,7 @@ function QuestionEditor({
   const [error, setError] = useState('');
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const field = (key: string) => String(form.get(key) ?? '').trim();
-    const data: CareerData = {};
-    const clear_fields: (keyof CareerData)[] = [];
-    for (const [key, name] of [
-      ['context', 'topic'],
-      ['employer', 'company'],
-      ['value', 'answer'],
-      ['summary', 'guide'],
-    ] as const) {
-      const value = field(name);
-      const previous = record?.data[key] ?? '';
-      const normalized = previous.replace(/\r\n?/g, '\n').trim();
-      if (
-        value ===
-        (key === 'context' || key === 'employer' ? normalized.replaceAll('\n', '') : normalized)
-      )
-        continue;
-      if (value) data[key] = value;
-      else clear_fields.push(key);
-    }
-    const position = field('position');
-    if (position) data.interview_order = Number(position);
-    else if (record?.data.interview_order) clear_fields.push('interview_order');
+    const patch = questionPatch(new FormData(event.currentTarget), record);
     setPending(true);
     try {
       const result = await callCareer('rolepatch_career_records_upsert', {
@@ -340,9 +344,7 @@ function QuestionEditor({
         id,
         expected_revision: record?.revision,
         kind: 'answer',
-        title: field('question'),
-        data,
-        clear_fields,
+        ...patch,
       });
       if (!result.ok) {
         setError(result.error);

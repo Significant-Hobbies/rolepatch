@@ -75,8 +75,7 @@ async function listProfiles(user: string, input: Input<'rolepatch_profiles_list'
   );
   return { ok: true as const, profiles: items, next_cursor };
 }
-async function listRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
-  const limit = input.limit ?? 50;
+function visibleRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
   let sql = `${recordQuery} AND (? OR archived_at IS NULL) AND (? OR sensitive=0)`;
   const args: Arg[] = [
     user,
@@ -93,9 +92,23 @@ async function listRecords(user: string, input: Input<'rolepatch_career_records_
     sql += ' AND (instr(lower(title),lower(?))>0 OR instr(lower(data_json),lower(?))>0)';
     args.push(input.query, input.query);
   }
+  return { sql, args };
+}
+
+function readBoundary(cursor: string, prefix: string) {
+  if (!cursor.startsWith(prefix)) return null;
+  const match = /^([1-9]\d*):([\s\S]{1,160})$/.exec(cursor.slice(prefix.length));
+  if (!match || !Number.isSafeInteger(Number(match[1]))) return null;
+  return { id: match[2], revision: Number(match[1]) };
+}
+
+async function listRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
+  const limit = input.limit ?? 50;
+  const visible = visibleRecords(user, input);
+  let sql = visible.sql;
+  const args = visible.args;
   const desc = input.sort_direction === 'desc';
-  const direction = desc ? 'DESC' : 'ASC';
-  const comparison = desc ? '<' : '>';
+  const [direction, comparison] = desc ? ['DESC', '<'] : ['ASC', '>'];
   const sort = input.sort_by ?? 'id';
   const prefix = `${sort}:${direction}:`;
   const invalidCursor = () =>
@@ -122,22 +135,22 @@ async function listRecords(user: string, input: Input<'rolepatch_career_records_
     }[sort];
     sql = `WITH visible AS (SELECT *, ${expression} AS sort_key FROM (${sql})) SELECT * FROM visible`;
     if (input.cursor) {
-      if (!input.cursor.startsWith(prefix)) return invalidCursor();
-      const match = /^([1-9]\d*):([\s\S]{1,160})$/.exec(input.cursor.slice(prefix.length));
-      if (!match || !Number.isSafeInteger(Number(match[1]))) return invalidCursor();
-      anchor = match[2];
+      const boundary = readBoundary(input.cursor, prefix);
+      if (!boundary) return invalidCursor();
+      anchor = boundary.id;
       // Include the boundary row so a stale revision cannot look like the end of the list.
       sql += ` WHERE (sort_key,id) ${comparison}= (SELECT sort_key,id FROM visible WHERE id=? AND revision=?)`;
-      args.push(anchor, Number(match[1]));
+      args.push(anchor, boundary.revision);
     }
     sql += ` ORDER BY sort_key ${direction},id ${direction}`;
   }
+  const offset = Number(Boolean(anchor));
   const result = await db.execute({
     sql: `${sql} LIMIT ?`,
-    args: [...args, limit + (anchor ? 2 : 1)],
+    args: [...args, limit + 1 + offset],
   });
   if (anchor && result.rows[0]?.id !== anchor) return invalidCursor();
-  const { items, next_cursor } = pageOf(result.rows.slice(anchor ? 1 : 0).map(recordRow), limit);
+  const { items, next_cursor } = pageOf(result.rows.slice(offset).map(recordRow), limit);
   return {
     ok: true as const,
     records: items,
