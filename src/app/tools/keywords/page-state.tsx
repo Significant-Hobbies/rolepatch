@@ -3,7 +3,7 @@
 import { KeywordsToolPageView } from './page-view';
 import { useState } from 'react';
 
-import { type ATSResult, calculateATSScore } from '@/lib/ats-score';
+import { type GuestCoverage, guestCoverage } from '../guest-coverage';
 
 const sampleResume =
   'Platform engineer. Built Python services on AWS and automated deployments with Docker. Reduced release time from 40 minutes to 12.';
@@ -13,7 +13,7 @@ const sampleJob =
 export function useKeywordsToolPageSourceState() {
   const [resumeText, updateResume] = useState('');
   const [jdText, updateJob] = useState('');
-  const [result, setResult] = useState<ATSResult | null>(null);
+  const [result, setResult] = useState<GuestCoverage | null>(null);
 
   const [baseline, setBaseline] = useState<{ matched: number; total: number } | null>(null);
 
@@ -53,11 +53,11 @@ export function useKeywordsToolPageSourceState() {
     if (!isEmpty && !isSample) return;
     setResumeText(isSample ? '' : sampleResume);
     setJdText(isSample ? '' : sampleJob);
-    setResult(isSample ? null : calculateATSScore(sampleResume, sampleJob));
+    setResult(isSample ? null : guestCoverage(sampleResume, sampleJob));
   }
 
   function handleAnalyze() {
-    const r = calculateATSScore(resumeText, jdText);
+    const r = guestCoverage(resumeText, jdText);
     setResult(r);
   }
 

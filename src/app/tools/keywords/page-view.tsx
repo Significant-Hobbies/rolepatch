@@ -4,6 +4,8 @@ import { Button } from '@saas-maker/ui/components/button';
 import Link from 'next/link';
 import type { useKeywordsToolPageSourceState } from './page-state';
 
+import { PartialMatches } from '../partial-matches';
+
 function scoreColor(score: number) {
   'use no memo';
   if (score > 70) return { stroke: '#34d399', text: 'text-emerald-400' };
@@ -194,6 +196,7 @@ function CoverageResult(view: Checker & { result: NonNullable<Checker['result']>
               : `${result.matchedKeywords.length} of ${result.totalKeywords} keywords matched`}
           </p>
         )}
+        <PartialMatches terms={result.partial} />
         {!view.isSample && result.totalKeywords > 0 && (
           <div className="mt-4 flex flex-wrap justify-center gap-3">
             <Button type="button" className="min-h-[44px]" onClick={view.revise}>
@@ -212,9 +215,8 @@ function CoverageResult(view: Checker & { result: NonNullable<Checker['result']>
           </div>
         )}
         <p className="text-sm text-[var(--muted-foreground)] mt-2 max-w-xl text-center">
-          Matched terms divided by extracted terms. This uses literal text matches, including
-          substrings, and can miss synonyms or count partial words. It does not predict an
-          employer’s ATS decision, job fit, or interview chances. Add a missing term only if your
+          Coverage counts whole terms and exact phrases. It can miss synonyms. It does not predict
+          an employer’s ATS decision, job fit, or interview chances. Add a missing term only if your
           experience supports it.
         </p>
       </div>
