@@ -219,6 +219,21 @@ export function CareerRecordEditor({
                 />
               </Label>
             );
+          if (key === 'interview_order')
+            return (
+              <Label key={key} className="grid gap-2">
+                Custom position
+                <Input
+                  type="number"
+                  min={1}
+                  max={1000000}
+                  value={data[key] ?? ''}
+                  onChange={(e) =>
+                    setField(key, e.target.value ? e.target.valueAsNumber : undefined)
+                  }
+                />
+              </Label>
+            );
           const isLong = [
             'context',
             'individual_contribution',

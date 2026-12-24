@@ -75,16 +75,15 @@ async function listProfiles(user: string, input: Input<'rolepatch_profiles_list'
   );
   return { ok: true as const, profiles: items, next_cursor };
 }
-async function listRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
-  const limit = input.limit ?? 50;
-  let sql = `${recordQuery} AND id>? AND (? OR archived_at IS NULL) AND (? OR sensitive=0)`;
+function visibleRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
+  let sql = `${recordQuery} AND (? OR archived_at IS NULL) AND (? OR sensitive=0)`;
   const args: Arg[] = [
     user,
     input.profile_id,
-    input.cursor ?? '',
     Number(!!input.include_archived),
     Number(!!input.include_sensitive),
   ];
+  if (input.interview_only) sql += " AND kind='answer' AND id GLOB 'interview:*'";
   if (input.sections?.length) {
     sql += ` AND kind IN (${input.sections.map(() => '?').join(',')})`;
     args.push(...input.sections);
@@ -93,12 +92,73 @@ async function listRecords(user: string, input: Input<'rolepatch_career_records_
     sql += ' AND (instr(lower(title),lower(?))>0 OR instr(lower(data_json),lower(?))>0)';
     args.push(input.query, input.query);
   }
+  return { sql, args };
+}
+
+function readBoundary(cursor: string, prefix: string) {
+  if (!cursor.startsWith(prefix)) return null;
+  const match = /^([1-9]\d*):([\s\S]{1,160})$/.exec(cursor.slice(prefix.length));
+  if (!match || !Number.isSafeInteger(Number(match[1]))) return null;
+  return { id: match[2], revision: Number(match[1]) };
+}
+
+async function listRecords(user: string, input: Input<'rolepatch_career_records_list'>) {
+  const limit = input.limit ?? 50;
+  const visible = visibleRecords(user, input);
+  let sql = visible.sql;
+  const args = visible.args;
+  const desc = input.sort_direction === 'desc';
+  const [direction, comparison] = desc ? ['DESC', '<'] : ['ASC', '>'];
+  const sort = input.sort_by ?? 'id';
+  const prefix = `${sort}:${direction}:`;
+  const invalidCursor = () =>
+    fail(
+      'invalid_cursor',
+      'The list changed or the cursor is invalid. Restart from the first page.'
+    );
+  let anchor: string | undefined;
+  if (sort === 'id') {
+    if (input.cursor) {
+      sql += ` AND id ${comparison} ?`;
+      args.push(input.cursor);
+    }
+    sql += ` ORDER BY id ${direction}`;
+  } else {
+    // Resolve the cursor only inside this same visible result set. No answer text in cursors.
+    const expression = {
+      category: "lower(coalesce(nullif(json_extract(data_json,'$.context'),''),'General'))",
+      company: "lower(coalesce(json_extract(data_json,'$.employer'),''))",
+      question: 'lower(title)',
+      answered:
+        "length(trim(coalesce(json_extract(data_json,'$.value'),''),char(9,10,11,12,13,32,160))) > 0",
+      custom: `coalesce(json_extract(data_json,'$.interview_order'),${desc ? 0 : 1000001})`,
+    }[sort];
+    sql = `WITH visible AS (SELECT *, ${expression} AS sort_key FROM (${sql})) SELECT * FROM visible`;
+    if (input.cursor) {
+      const boundary = readBoundary(input.cursor, prefix);
+      if (!boundary) return invalidCursor();
+      anchor = boundary.id;
+      // Include the boundary row so a stale revision cannot look like the end of the list.
+      sql += ` WHERE (sort_key,id) ${comparison}= (SELECT sort_key,id FROM visible WHERE id=? AND revision=?)`;
+      args.push(anchor, boundary.revision);
+    }
+    sql += ` ORDER BY sort_key ${direction},id ${direction}`;
+  }
+  const offset = Number(Boolean(anchor));
   const result = await db.execute({
-    sql: `${sql} ORDER BY id LIMIT ?`,
-    args: [...args, limit + 1],
+    sql: `${sql} LIMIT ?`,
+    args: [...args, limit + 1 + offset],
   });
-  const { items, next_cursor } = pageOf(result.rows.map(recordRow), limit);
-  return { ok: true as const, records: items, next_cursor };
+  if (anchor && result.rows[0]?.id !== anchor) return invalidCursor();
+  const { items, next_cursor } = pageOf(result.rows.slice(offset).map(recordRow), limit);
+  return {
+    ok: true as const,
+    records: items,
+    next_cursor:
+      next_cursor && sort !== 'id'
+        ? `${prefix}${items[items.length - 1].revision}:${next_cursor}`
+        : next_cursor,
+  };
 }
 async function legacySources(user: string, input: Input<'rolepatch_profiles_get'>) {
   const limit = input.limit ?? 50;
@@ -148,6 +208,7 @@ async function getProfile(user: string, input: Input<'rolepatch_profiles_get'>) 
   const records = input.legacy_sources
     ? await legacySources(user, input)
     : await listRecords(user, { ...input, profile_id: profile.id });
+  if ('ok' in records && !records.ok) return records;
   return { ...records, ok: true as const, profile };
 }
 async function createProfile(user: string, input: Input<'rolepatch_profiles_create'>) {

@@ -22,7 +22,7 @@ let owner: string | null;
 type Statement = { sql: string; args?: (string | number | null)[] };
 function execute({ sql, args = [] }: Statement) {
   const statement = sqlite.prepare(sql);
-  if (/^\s*SELECT/i.test(sql)) return { rows: statement.all(...args), rowsAffected: 0 };
+  if (/^\s*(SELECT|WITH)/i.test(sql)) return { rows: statement.all(...args), rowsAffected: 0 };
   // D1 reports all changes, including statements executed by SQLite triggers.
   const changes = () => Number(sqlite.prepare('SELECT total_changes() AS count').all()[0].count);
   const before = changes();
@@ -546,4 +546,131 @@ it('returns owned conflict revisions to individual and bulk writers while concea
   const foreign = await upsert(stale);
   expect(foreign).toMatchObject(inaccessible);
   expect(foreign).not.toEqual(expect.objectContaining({ id: expect.any(String) }));
+});
+
+it('limits interview revision to active, visible questions in the owned profile in ID order', async () => {
+  const { id: profile_id } = await createProfile();
+  for (const id of [
+    'interview:02',
+    'other',
+    'interview:01',
+    'interview:private',
+    'interview:note',
+  ]) {
+    const sensitive = id === 'interview:private';
+    expect(
+      await callCareer('rolepatch_career_records_upsert', {
+        profile_id,
+        id,
+        kind: id.endsWith('note') ? 'note' : 'answer',
+        title: 'Why this role?',
+        data: { context: 'Career' },
+        sensitive,
+        include_sensitive: sensitive,
+      })
+    ).toMatchObject({ ok: true });
+  }
+  const args = { profile_id, interview_only: true, limit: 1 };
+  expect(await callCareer('rolepatch_career_records_list', args)).toMatchObject({
+    records: [{ id: 'interview:01' }],
+    next_cursor: 'interview:01',
+  });
+  expect(
+    await callCareer('rolepatch_career_records_list', { ...args, cursor: 'interview:01' })
+  ).toMatchObject({ records: [{ id: 'interview:02' }], next_cursor: null });
+  owner = 'other';
+  expect(await callCareer('rolepatch_career_records_list', args)).toMatchObject({ ok: false });
+});
+
+it('orders the whole interview set before pagination with stable ties and private cursors', async () => {
+  const { id: profile_id } = await createProfile();
+  const base = { profile_id, interview_only: true };
+  for (const [i, title] of ['Zulu', 'Beta', 'alpha', 'Hidden'].entries()) {
+    const sensitive = i === 3;
+    expect(
+      await callCareer('rolepatch_career_records_upsert', {
+        profile_id,
+        id: `interview:${i}`,
+        kind: 'answer',
+        title,
+        sensitive,
+        include_sensitive: sensitive,
+        data: {
+          employer: ['Zen', 'ACME', 'Acme', 'Secret'][i],
+          context: ['Product', 'Career', 'AI', 'Private'][i],
+          value: i === 1 ? 'Example' : ' \n',
+          interview_order: [10, 2, undefined, 1][i],
+        },
+      })
+    ).toMatchObject({ ok: true });
+  }
+  for (const [sort_by, order] of Object.entries({
+    id: [0, 1, 2],
+    company: [1, 2, 0],
+    category: [2, 1, 0],
+    question: [2, 1, 0],
+    answered: [0, 2, 1],
+    custom: [1, 0, 2],
+  })) {
+    for (const sort_direction of ['asc', 'desc']) {
+      const expected =
+        sort_direction === 'asc' ? order : sort_by === 'custom' ? [0, 1, 2] : [...order].reverse();
+      let cursor: string | undefined;
+      for (const [index, n] of expected.entries()) {
+        const id = `interview:${n}`;
+        const result = await callCareer('rolepatch_career_records_list', {
+          ...base,
+          sort_by,
+          sort_direction,
+          limit: 1,
+          cursor,
+        });
+        expect(result).toMatchObject({
+          records: [{ id }],
+          next_cursor: index === 2 ? null : expect.any(String),
+        });
+        if (!('next_cursor' in result)) throw new Error('Missing cursor');
+        cursor = result.next_cursor ?? undefined;
+      }
+    }
+  }
+  const list = (extra: Record<string, unknown>) =>
+    callCareer('rolepatch_career_records_list', {
+      ...base,
+      sort_by: 'company',
+      query: 'acme',
+      limit: 1,
+      ...extra,
+    });
+  const first = await list({});
+  if (!('next_cursor' in first) || !first.next_cursor) throw new Error('Missing cursor');
+  const cursor = first.next_cursor;
+  expect(await list({ cursor })).toMatchObject({ records: [{ id: 'interview:2' }] });
+  const stale = { ok: false, code: 'invalid_cursor' };
+  expect(await list({ cursor, sort_direction: 'desc' })).toMatchObject(stale);
+  expect(await list({ cursor: 'company:ASC:1:interview:3', query: '' })).toMatchObject(stale);
+  expect(
+    await callCareer('rolepatch_career_records_upsert', {
+      profile_id,
+      id: 'interview:1',
+      expected_revision: 1,
+      kind: 'answer',
+      title: 'Beta',
+      data: { employer: 'Acme A' },
+    })
+  ).toMatchObject({ ok: true });
+  expect(await list({ cursor })).toMatchObject(stale);
+  const refreshed = await list({});
+  if (!('next_cursor' in refreshed) || !refreshed.next_cursor) throw new Error('Missing cursor');
+  expect(
+    await callCareer('rolepatch_career_records_delete', {
+      profile_id,
+      id: 'interview:2',
+      expected_revision: 1,
+    })
+  ).toMatchObject({ ok: true });
+  expect(await list({ cursor: refreshed.next_cursor })).toMatchObject(stale);
+  expect(
+    await callCareer('rolepatch_career_records_list', { ...base, sort_by: 'invalid' })
+  ).toMatchObject({ ok: false });
 });

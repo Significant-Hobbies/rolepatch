@@ -74,7 +74,11 @@ function WorkspaceNavigation({
               key={href}
               variant={page === href ? 'secondary' : 'ghost'}
               size={collapsed ? 'icon' : 'default'}
-              className={collapsed ? 'mx-auto' : 'justify-start'}
+              className={
+                collapsed
+                  ? 'mx-auto'
+                  : 'h-11 justify-start gap-3 text-muted-foreground aria-[current=page]:text-foreground aria-[current=page]:font-semibold'
+              }
               asChild
             >
               <Link
@@ -133,7 +137,7 @@ function WorkspaceHeader({
   const theme = useWorkspaceTheme();
   const sectionTarget = useRef<string | null>(null);
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-1 border-b px-2 sm:gap-2 sm:px-4">
+    <header className="flex h-12 md:h-14 shrink-0 items-center justify-between gap-1 border-b px-2 sm:gap-2 sm:px-4">
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <Button
           type="button"
@@ -141,6 +145,7 @@ function WorkspaceHeader({
           size="icon-sm"
           className="hidden md:inline-flex"
           aria-label="Toggle Sidebar"
+          title="Toggle sidebar (⌘/Ctrl + B)"
           aria-controls="workspace-sidebar"
           aria-expanded={!collapsed}
           onClick={onToggle}
@@ -186,9 +191,10 @@ function WorkspaceHeader({
             />
           </SheetContent>
         </Sheet>
+        <RolePatchMark className="size-7 md:hidden" />
         <Separator orientation="vertical" className="hidden h-4 md:block" />
         <Breadcrumb>
-          <BreadcrumbList className="flex-nowrap">
+          <BreadcrumbList className="hidden md:flex md:flex-nowrap">
             <BreadcrumbItem className="hidden lg:block">
               <BreadcrumbLink asChild>
                 <Link href="/resume-builder" prefetch={false}>
@@ -248,7 +254,7 @@ function WorkspaceLayout({ children, page }: { children: ReactNode; page: Worksp
         <aside
           data-sidebar="sidebar"
           id="workspace-sidebar"
-          className={`sticky top-0 hidden h-svh shrink-0 flex-col gap-2 bg-sidebar px-2 py-4 md:flex ${collapsed ? 'w-14' : 'w-64'}`}
+          className={`sticky top-0 hidden h-svh shrink-0 flex-col gap-2 bg-sidebar px-2 py-2 md:flex ${collapsed ? 'w-14' : 'w-48 lg:w-56 xl:w-60'}`}
         >
           <WorkspaceNavigation page={page} sections={sections} collapsed={collapsed} />
         </aside>
@@ -261,17 +267,14 @@ function WorkspaceLayout({ children, page }: { children: ReactNode; page: Worksp
             drawerOpen={isMobile && drawerOpen}
             onDrawerChange={setDrawerOpen}
           />
-          <nav
-            aria-label="Primary"
-            className="flex justify-center gap-1 border-b px-2 py-1.5 md:hidden"
-          >
+          <nav aria-label="Primary" className="grid grid-cols-3 gap-1 border-b px-2 py-1 md:hidden">
             {links.map(({ href, label }) => (
               <Button
                 key={href}
                 asChild
                 variant={page === href ? 'secondary' : 'ghost'}
                 size="sm"
-                className="min-h-10 px-2.5"
+                className="min-h-10 px-1 text-xs"
               >
                 <Link href={href} aria-current={page === href ? 'page' : undefined}>
                   {label}

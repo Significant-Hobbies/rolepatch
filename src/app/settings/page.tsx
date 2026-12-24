@@ -1,3 +1,4 @@
+import { NativeDisclosure, NativeSummary } from '@saas-maker/ui/components/native-controls';
 import { ExtensionSetupCard } from '@/components/extension-setup-card';
 import { OperationalReadinessCard } from '@/components/operational-readiness-card';
 import { SettingsForm } from '@/components/settings-form';
@@ -18,19 +19,38 @@ export default async function SettingsPage({
   const readiness = await getOperationalReadiness();
 
   return (
-    <main className="max-w-4xl mx-auto px-6 py-10">
+    <main className="max-w-4xl mx-auto px-4 py-6 sm:px-6 sm:py-10">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-[var(--muted-foreground)] mt-2">
-          Choose your AI provider and check which features are available.
+          Manage your AI provider, connected tools and feature availability.
         </p>
       </div>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <ResumeOAuthConsent />
-        <OperationalReadinessCard readiness={readiness} />
-        <ExtensionSetupCard />
-        <SettingsForm />
+        <section aria-labelledby="provider-heading">
+          <h2 id="provider-heading" className="mb-3 text-lg font-semibold">
+            AI provider
+          </h2>
+          <SettingsForm />
+        </section>
         <ResumeApiAccess />
+        <NativeDisclosure className="rounded-xl border border-[var(--border)] bg-[var(--card)]/30">
+          <NativeSummary className="cursor-pointer p-5 font-semibold">
+            Set up the Chrome extension
+          </NativeSummary>
+          <ExtensionSetupCard />
+        </NativeDisclosure>
+        <NativeDisclosure className="rounded-xl border border-[var(--border)] bg-[var(--card)]/30">
+          <NativeSummary className="cursor-pointer p-5 font-semibold">
+            Check feature availability
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {readiness.items.filter((item) => item.status === 'ready').length} of{' '}
+              {readiness.items.length} ready
+            </span>
+          </NativeSummary>
+          <OperationalReadinessCard readiness={readiness} />
+        </NativeDisclosure>
       </div>
     </main>
   );

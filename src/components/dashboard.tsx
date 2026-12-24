@@ -291,7 +291,9 @@ function DashboardHeader({ view, resumes }: { view: JobsView; resumes: Resume[] 
           >
             {title}
           </h1>
-          {description && <p className="mt-2 text-muted-foreground">{description}</p>}
+          {description && (
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
+          )}
         </div>
         {view !== 'queue' && (
           <NewJobButton

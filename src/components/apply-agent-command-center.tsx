@@ -4,7 +4,11 @@ import { Badge } from '@saas-maker/ui/atoms/badge';
 import { Button } from '@saas-maker/ui/components/button';
 import { Label } from '@saas-maker/ui/components/label';
 import { Input } from '@saas-maker/ui/components/input';
-import { NativeSelect } from '@saas-maker/ui/components/native-controls';
+import {
+  NativeDisclosure,
+  NativeSummary,
+  NativeSelect,
+} from '@saas-maker/ui/components/native-controls';
 import { Textarea } from '@saas-maker/ui/components/textarea';
 import {
   AlertCircle,
@@ -1223,8 +1227,8 @@ export function ApplyAgentCommandCenter({
   ];
 
   return (
-    <section className="mb-12 rounded-2xl border border-[var(--border)]/60 bg-[var(--card)] p-6 shadow-sm">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <section className="mb-12 rounded-2xl border border-[var(--border)]/60 bg-[var(--card)] p-3 sm:p-6 shadow-sm">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold">Review applications</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -1241,61 +1245,19 @@ export function ApplyAgentCommandCenter({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {readiness.map((item) => (
-            <div
-              key={item.label}
-              className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4"
-            >
-              <item.icon className="mb-3 h-4 w-4 text-[var(--muted-foreground)]" />
-              <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-              <p className="mt-1 text-2xl font-black">{item.value}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="rounded-xl border border-[var(--border)]/60 p-4">
-          <div className="mb-3 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Available features
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        {readiness.map((item) => (
+          <div
+            key={item.label}
+            className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-2 sm:p-4"
+          >
+            <item.icon className="mb-3 hidden h-4 w-4 text-[var(--muted-foreground)] sm:block" />
+            <p className="min-h-8 text-xs font-medium text-muted-foreground sm:min-h-0">
+              {item.label}
+            </p>
+            <p className="mt-1 text-2xl font-black">{item.value}</p>
           </div>
-          <div className="space-y-2">
-            {roadmap.map((item) => (
-              <div key={item.label} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-[var(--muted-foreground)]">{item.label}</span>
-                <Badge variant={item.state === 'Live' ? 'secondary' : 'outline'}>
-                  {item.state === 'Live' ? 'Available' : item.state}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-4 rounded-xl border border-[var(--border)]/60">
-        <div className="flex items-center justify-between border-b border-[var(--border)]/60 px-4 py-3">
-          <p className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Application options
-          </p>
-          <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            Review required
-          </span>
-        </div>
-        <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
-          {applyModeReadiness.map((mode) => (
-            <div key={mode.label} className="rounded-xl border border-[var(--border)]/60 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-black text-foreground">{mode.label}</p>
-                <Badge variant="outline">{mode.state === 'Live' ? 'Available' : mode.state}</Badge>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
-                {mode.detail}
-              </p>
-            </div>
-          ))}
-        </div>
+        ))}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -1347,66 +1309,6 @@ export function ApplyAgentCommandCenter({
           </div>
         </div>
       )}
-
-      <div className="mt-4 rounded-xl border border-[var(--border)]/60">
-        <div className="flex items-center justify-between border-b border-[var(--border)]/60 px-4 py-3">
-          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            Match feed
-          </p>
-          <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            Top {matchFeed.length}
-          </span>
-        </div>
-        {matchFeed.length === 0 ? (
-          <div className="px-4 py-5 text-sm text-[var(--muted-foreground)]">
-            Add jobs and generate fit scores to rank your best applications.
-          </div>
-        ) : (
-          <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
-            {matchFeed.map(({ job, fit, score }) => (
-              <div
-                key={job.id}
-                className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4"
-              >
-                <div className="mb-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-foreground">
-                      {job.role || 'Untitled role'}
-                    </p>
-                    <p className="truncate text-xs text-[var(--muted-foreground)]">
-                      {job.company || 'Unknown company'}
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-accent/20 bg-accent/10 px-2 py-0.5 text-[10px] font-black text-foreground">
-                    {Math.max(0, Math.min(100, Math.round(score)))}%
-                  </span>
-                </div>
-                <div className="mb-3 flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-                  <span>{fit != null ? `Fit ${fit}` : 'Fit pending'}</span>
-                  <span>{job.status}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/tailor/${job.id}`}
-                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted-foreground)] hover:bg-muted hover:text-foreground"
-                  >
-                    Tailor
-                  </Link>
-                  <Button
-                    variant="default"
-                    type="button"
-                    onClick={() => void onQueueApplication(job.id)}
-                    disabled={queuedJobIds.has(job.id)}
-                    className="rounded-lg bg-[var(--primary)] px-3 py-2 text-xs font-bold text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:opacity-40"
-                  >
-                    {queuedJobIds.has(job.id) ? 'Queued' : 'Queue'}
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
 
       {actionableDiscoveryAlerts.length > 0 && (
         <div className="mt-4 rounded-xl border border-[var(--primary)]/20 bg-[var(--primary)]/5">
@@ -1486,92 +1388,6 @@ export function ApplyAgentCommandCenter({
         </div>
       )}
 
-      <div className="mt-4 rounded-xl border border-[var(--border)]/60">
-        <div className="flex items-center justify-between border-b border-[var(--border)]/60 px-4 py-3">
-          <p className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            <BarChart3 className="h-3.5 w-3.5" />
-            Automation health
-          </p>
-          <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-            {plural(automationHealth.browserReceipts, 'browser receipt')}
-          </span>
-        </div>
-        {automationHealth.browserReceipts === 0 ? (
-          <div className="px-4 py-5 text-sm text-[var(--muted-foreground)]">
-            Run reviewed browser checks to start measuring provider reliability before expanding
-            automation.
-          </div>
-        ) : (
-          <div className="grid gap-4 p-4 lg:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)]">
-            <div className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4">
-              <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-                Guarded submits
-              </p>
-              <p className="mt-2 text-2xl font-black">
-                {automationHealth.submitSuccesses}/{automationHealth.submitAttempts}
-              </p>
-              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                Confirmed submits over guarded attempts.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4">
-              <p className="mb-3 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-                Provider evidence
-              </p>
-              <div className="space-y-2">
-                {automationHealth.providers.slice(0, 4).map((provider) => (
-                  <div key={provider.provider}>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="truncate text-xs font-bold text-foreground">
-                        {provider.provider}
-                      </span>
-                      <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-                        {provider.successRate}% success · {provider.blockedRate}% blocked
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">
-                      {provider.submitted} submitted · {provider.blocked} blocked ·{' '}
-                      {provider.attempts} total · {provider.recommendation}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4">
-              <p className="mb-3 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-                Top blockers
-              </p>
-              {automationHealth.failures.length === 0 ? (
-                <p className="text-xs text-[var(--muted-foreground)]">
-                  No browser blockers recorded yet.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {automationHealth.failures.slice(0, 3).map((failure) => (
-                    <div key={failure.code}>
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-bold text-foreground">
-                          {failureCodeLabel(failure.code)}
-                          {failure.provider ? ` · ${failure.provider}` : ''}
-                        </span>
-                        <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-                          {failure.count}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted-foreground)]">
-                        {getApplyAgentRemediation(failure.provider, failure.code).detail}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
       {answerGapPrompts.length > 0 && (
         <div className="mt-4 rounded-xl border border-amber-400/25 bg-amber-500/5">
           <div className="flex items-center justify-between gap-3 border-b border-amber-400/20 px-4 py-3">
@@ -1618,82 +1434,86 @@ export function ApplyAgentCommandCenter({
             {plural(queue.length, 'entry', 'entries')}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2 border-b border-[var(--border)]/60 px-4 py-3">
-          {queueFilters.map((filter) => (
-            <Button
-              variant={queueFilter === filter.key ? 'secondary' : 'outline'}
-              key={filter.key}
-              type="button"
-              size="sm"
-              aria-pressed={queueFilter === filter.key}
-              onClick={() => setQueueFilter(filter.key)}
-              className="rounded-full"
-            >
-              {filter.label} {filter.count}
-            </Button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]/60 px-4 py-3">
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={toggleVisibleQueueSelection}
-            disabled={visibleQueueIds.length === 0}
-            className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted-foreground)] transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
-          >
-            {allVisibleSelected ? 'Clear visible' : 'Select visible'}
-          </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
-              {plural(selectedQueueCount, 'selected', 'selected')}
-            </span>
-            <Button
-              variant="secondary"
-              type="button"
-              onClick={() => void handleBulkStatus('ready_to_submit')}
-              disabled={selectedQueueCount === 0 || checkingBatch}
-              className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs font-bold text-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              Mark ready
-            </Button>
-            <Button
-              variant="default"
-              type="button"
-              onClick={() => void handleBrowserCheckBatch()}
-              disabled={selectedQueueCount === 0 || checkingBatch || submittingBatch}
-              className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 px-3 py-2 text-xs font-bold text-[var(--primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              {checkingBatch ? 'Checking...' : 'Run checks'}
-            </Button>
-            <Button
-              variant="default"
-              type="button"
-              onClick={() => void handleGuardedSubmitBatch()}
-              disabled={selectedQueueCount === 0 || submittingBatch}
-              className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 px-3 py-2 text-xs font-bold text-[var(--primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              {submittingBatch ? 'Running...' : 'Guarded submit'}
-            </Button>
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => void handleBulkStatus('skipped')}
-              disabled={selectedQueueCount === 0}
-              className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted-foreground)] transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
-            >
-              Skip
-            </Button>
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => void handleBulkStatus('failed')}
-              disabled={selectedQueueCount === 0}
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              Mark failed
-            </Button>
-          </div>
-        </div>
+        {queue.length > 0 && (
+          <>
+            <div className="flex flex-wrap gap-2 border-b border-[var(--border)]/60 px-4 py-3">
+              {queueFilters.map((filter) => (
+                <Button
+                  variant={queueFilter === filter.key ? 'secondary' : 'outline'}
+                  key={filter.key}
+                  type="button"
+                  size="sm"
+                  aria-pressed={queueFilter === filter.key}
+                  onClick={() => setQueueFilter(filter.key)}
+                  className="rounded-full"
+                >
+                  {filter.label} {filter.count}
+                </Button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]/60 px-4 py-3">
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={toggleVisibleQueueSelection}
+                disabled={visibleQueueIds.length === 0}
+                className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted-foreground)] transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+              >
+                {allVisibleSelected ? 'Clear visible' : 'Select visible'}
+              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                  {plural(selectedQueueCount, 'selected', 'selected')}
+                </span>
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => void handleBulkStatus('ready_to_submit')}
+                  disabled={selectedQueueCount === 0 || checkingBatch}
+                  className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs font-bold text-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  Mark ready
+                </Button>
+                <Button
+                  variant="default"
+                  type="button"
+                  onClick={() => void handleBrowserCheckBatch()}
+                  disabled={selectedQueueCount === 0 || checkingBatch || submittingBatch}
+                  className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 px-3 py-2 text-xs font-bold text-[var(--primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  {checkingBatch ? 'Checking...' : 'Run checks'}
+                </Button>
+                <Button
+                  variant="default"
+                  type="button"
+                  onClick={() => void handleGuardedSubmitBatch()}
+                  disabled={selectedQueueCount === 0 || submittingBatch}
+                  className="rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/10 px-3 py-2 text-xs font-bold text-[var(--primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  {submittingBatch ? 'Running...' : 'Guarded submit'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => void handleBulkStatus('skipped')}
+                  disabled={selectedQueueCount === 0}
+                  className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted-foreground)] transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+                >
+                  Skip
+                </Button>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => void handleBulkStatus('failed')}
+                  disabled={selectedQueueCount === 0}
+                  className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  Mark failed
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
         {browserCheckError && (
           <div className="border-b border-[var(--border)]/60 px-4 py-3 text-xs font-medium text-destructive">
             {browserCheckError}
@@ -2228,6 +2048,205 @@ export function ApplyAgentCommandCenter({
         )}
       </div>
 
+      <div className="mt-4 rounded-xl border border-[var(--border)]/60">
+        <div className="flex items-center justify-between border-b border-[var(--border)]/60 px-4 py-3">
+          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+            Match feed
+          </p>
+          <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+            Top {matchFeed.length}
+          </span>
+        </div>
+        {matchFeed.length === 0 ? (
+          <div className="px-4 py-5 text-sm text-[var(--muted-foreground)]">
+            Add jobs and generate fit scores to rank your best applications.
+          </div>
+        ) : (
+          <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+            {matchFeed.map(({ job, fit, score }) => (
+              <div
+                key={job.id}
+                className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4"
+              >
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-foreground">
+                      {job.role || 'Untitled role'}
+                    </p>
+                    <p className="truncate text-xs text-[var(--muted-foreground)]">
+                      {job.company || 'Unknown company'}
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-accent/20 bg-accent/10 px-2 py-0.5 text-[10px] font-black text-foreground">
+                    {Math.max(0, Math.min(100, Math.round(score)))}%
+                  </span>
+                </div>
+                <div className="mb-3 flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                  <span>{fit != null ? `Fit ${fit}` : 'Fit pending'}</span>
+                  <span>{job.status}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/tailor/${job.id}`}
+                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted-foreground)] hover:bg-muted hover:text-foreground"
+                  >
+                    Tailor
+                  </Link>
+                  <Button
+                    variant="default"
+                    type="button"
+                    onClick={() => void onQueueApplication(job.id)}
+                    disabled={queuedJobIds.has(job.id)}
+                    className="rounded-lg bg-[var(--primary)] px-3 py-2 text-xs font-bold text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                  >
+                    {queuedJobIds.has(job.id) ? 'Queued' : 'Queue'}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <NativeDisclosure className="mt-4 rounded-xl border p-4">
+        <NativeSummary className="cursor-pointer text-sm font-semibold">
+          Application options
+        </NativeSummary>
+        <div className="mt-4">
+          <div className="rounded-xl border border-[var(--border)]/60 p-4">
+            <div className="mb-3 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Available features
+            </div>
+            <div className="space-y-2">
+              {roadmap.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex flex-wrap items-center justify-between gap-3 text-sm"
+                >
+                  <span className="text-[var(--muted-foreground)]">{item.label}</span>
+                  <Badge variant={item.state === 'Live' ? 'secondary' : 'outline'}>
+                    {item.state === 'Live' ? 'Available' : item.state}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-[var(--border)]/60">
+            <div className="flex items-center justify-between border-b border-[var(--border)]/60 px-4 py-3">
+              <p className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Submission modes
+              </p>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                Review required
+              </span>
+            </div>
+            <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
+              {applyModeReadiness.map((mode) => (
+                <div key={mode.label} className="rounded-xl border border-[var(--border)]/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm font-black text-foreground">{mode.label}</p>
+                    <Badge variant="outline">
+                      {mode.state === 'Live' ? 'Available' : mode.state}
+                    </Badge>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
+                    {mode.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-[var(--border)]/60">
+            <div className="flex items-center justify-between border-b border-[var(--border)]/60 px-4 py-3">
+              <p className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                <BarChart3 className="h-3.5 w-3.5" />
+                Automation health
+              </p>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                {plural(automationHealth.browserReceipts, 'browser receipt')}
+              </span>
+            </div>
+            {automationHealth.browserReceipts === 0 ? (
+              <div className="px-4 py-5 text-sm text-[var(--muted-foreground)]">
+                Run reviewed browser checks to start measuring provider reliability before expanding
+                automation.
+              </div>
+            ) : (
+              <div className="grid gap-4 p-4 lg:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                    Guarded submits
+                  </p>
+                  <p className="mt-2 text-2xl font-black">
+                    {automationHealth.submitSuccesses}/{automationHealth.submitAttempts}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Confirmed submits over guarded attempts.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4">
+                  <p className="mb-3 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                    Provider evidence
+                  </p>
+                  <div className="space-y-2">
+                    {automationHealth.providers.slice(0, 4).map((provider) => (
+                      <div key={provider.provider}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="truncate text-xs font-bold text-foreground">
+                            {provider.provider}
+                          </span>
+                          <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                            {provider.successRate}% success · {provider.blockedRate}% blocked
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">
+                          {provider.submitted} submitted · {provider.blocked} blocked ·{' '}
+                          {provider.attempts} total · {provider.recommendation}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border)]/60 bg-muted/20 p-4">
+                  <p className="mb-3 text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                    Top blockers
+                  </p>
+                  {automationHealth.failures.length === 0 ? (
+                    <p className="text-xs text-[var(--muted-foreground)]">
+                      No browser blockers recorded yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {automationHealth.failures.slice(0, 3).map((failure) => (
+                        <div key={failure.code}>
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-xs font-bold text-foreground">
+                              {failureCodeLabel(failure.code)}
+                              {failure.provider ? ` · ${failure.provider}` : ''}
+                            </span>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-[var(--muted-foreground)]">
+                              {failure.count}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted-foreground)]">
+                            {getApplyAgentRemediation(failure.provider, failure.code).detail}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </NativeDisclosure>
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <form
           onSubmit={handleProfileSubmit}
