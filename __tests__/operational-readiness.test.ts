@@ -161,6 +161,7 @@ it.each([
       expect(checkout?.detail).toContain('paused');
       expect(checkout?.detail).not.toContain('incomplete');
       expect(checkout?.nextStep).toContain('Keep checkout paused');
+      expect(checkout?.nextStep).toContain('DODO_LIVE_CHECKOUT_ENABLED=true');
     } else {
       expect(checkout?.detail).not.toContain('paused');
       if (!valid) expect(checkout?.detail).toContain('test or live mode');
@@ -191,5 +192,6 @@ it.each([
   expect(checkout?.detail).toContain('paused');
   expect(checkout?.detail).toContain(label);
   expect(checkout?.nextStep).toContain('Keep checkout paused');
+  expect(checkout?.nextStep).toContain('DODO_LIVE_CHECKOUT_ENABLED=true');
   expect(JSON.stringify(checkout)).not.toContain('fixture');
 });

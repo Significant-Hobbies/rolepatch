@@ -20,7 +20,7 @@ Application tables are grouped by concern below.
 | **Jobs** | `job_applications`, `application_events`, `application_create_requests`, `application_material_versions`, `saved_job_searches`, `saved_job_shortlist`, `job_discovery_alerts`, `company_watches` |
 | **Evidence** | `achievement_evidence`, `interview_stories`, `skills_roadmaps`, `fit_scores`, `outreach_emails` |
 | **Stash** | `stash_entries` |
-| **Tokens / payments** | `token_balances`, `token_transactions`, `payments` |
+| **Tokens / payments** | `token_balances`, `token_transactions`, `payments`, `live_checkout_sessions`, `live_checkout_claims`, `pack_reviews` |
 | **Apply-agent** | `application_queue`, `application_receipts`, `profile_answers`, `recruiter_reply_events` |
 
 Apply the numbered SQL migrations in order. The schema snapshot describes a
@@ -67,8 +67,19 @@ dual layer exists.
 
 `token_balances` (per-user balance, atomic debit), `token_transactions`
 (per-change ledger with `balance_after` snapshot), `payments` (Dodo
-payment idempotency — `dodo payment_id` as PK, `INSERT OR IGNORE`
-prevents double-credit). The atomic debit is a single SQL statement:
+payment ID as primary key) share an atomic purchase batch. Live grants require
+a server-created checkout session and a unique claim. Apply migrations 0008–0010
+before deploying. Live sales default to paused. Only set
+`DODO_LIVE_CHECKOUT_ENABLED=true` after approval.
+
+Check `SELECT payment_id, first_seen FROM pending_pack_reviews ORDER BY first_seen, payment_id LIMIT 50`
+privately for unsettled purchases even when alerts are unavailable. Verify the provider
+payment and credit ledger before intervening. A later grant or matching signed full
+refund clears the pending entry. A trigger prevents credit after a held refund.
+A failed alert retries on provider redelivery. A successful alert clears
+`alert_retry_at`, while a delivery in progress reserves it for 30 seconds.
+
+The atomic debit is a single SQL statement:
 
 ```sql
 UPDATE token_balances

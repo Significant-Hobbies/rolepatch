@@ -34,6 +34,7 @@ beforeEach(() => {
   sql.exec("INSERT INTO token_balances (user_id, balance) VALUES ('buyer', 17)");
   sql.exec(readFileSync('migrations/0008_live_checkout_sessions.sql', 'utf8'));
   sql.exec(readFileSync('migrations/0009_pack_reviews.sql', 'utf8'));
+  sql.exec(readFileSync('migrations/0010_pack_alert_retry.sql', 'utf8'));
   sql.exec(
     "INSERT INTO live_checkout_sessions(session_id,user_id,product_id) VALUES ('session-1','buyer','starter-test')"
   );
@@ -451,13 +452,16 @@ it('records one private review for a paid direct link across signed retries', as
     expect((await deliver('payment.succeeded', order)).status).toBe(422);
     expect(sql.prepare('SELECT changes() AS n').get().n).toBe(i === 0 ? 1 : 0);
   }
-  expect(db.execute).toHaveBeenCalledTimes(3);
+  // Claim plus delivery receipt, then one no-op conflict and one state read on replay.
+  expect(db.execute).toHaveBeenCalledTimes(4);
   expect(alert.mock.calls).toEqual([
     ['payment.unmatched', { level: 'error', title: 'Review uncredited RolePatch payment' }],
   ]);
   expect(pending()).toEqual([{ payment_id: 'pay_direct' }]);
   const record = sql.prepare('SELECT * FROM pack_reviews').get();
+  expect(record.alert_retry_at).toBeNull();
   expect(Object.keys(record).sort()).toEqual([
+    'alert_retry_at',
     'amount_minor',
     'currency',
     'first_seen',
@@ -622,4 +626,51 @@ it('does not associate a previously recorded payment with an unused live checkou
   expect(sql.prepare('SELECT * FROM pack_reviews').all()).toEqual([]);
   expect(sql.prepare('SELECT * FROM live_checkout_claims').all()).toEqual([]);
   expect(alert).not.toHaveBeenCalled();
+});
+
+it('never flags a recorded payment as uncredited when the session is absent or unknown', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  sql.exec(
+    "INSERT INTO payments (id,user_id,product_id,amount_cents,tokens_granted,status) VALUES ('payment-1','buyer','starter-test',500,10,'completed')"
+  );
+  expect((await deliver('payment.succeeded', { metadata: {} })).status).toBe(200);
+  expect(
+    (await deliver('payment.succeeded', { metadata: marked, checkout_session_id: 'unknown' }))
+      .status
+  ).toBe(422);
+  expect(alert).not.toHaveBeenCalled();
+  expect(sql.prepare('SELECT * FROM pack_reviews').all()).toEqual([]);
+});
+
+it('retries failed alerts once across concurrent redelivery and stops after success', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  alert.mockResolvedValueOnce(false);
+  const retry = () => deliver('payment.succeeded', { metadata: {} });
+  await retry();
+  await Promise.all([retry(), retry()]);
+  await retry();
+  expect(alert).toHaveBeenCalledTimes(2);
+  expect(pending()).toHaveLength(1);
+});
+
+it('holds a payment for a known session when a product mapping changes', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.stubEnv('DODO_PRODUCT_STARTER', 'replacement');
+  const order = { metadata: marked, checkout_session_id: 'session-1' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(422);
+  expect(pending()).toEqual([{ payment_id: 'payment-1' }]);
+  expect(balance()).toBe(17);
+});
+
+it('recovers an interrupted alert only after its delivery lease expires', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  sql.exec(
+    "INSERT INTO pack_reviews(payment_id,alert_retry_at) VALUES ('payment-1',unixepoch()+30)"
+  );
+  await deliver('payment.succeeded', { metadata: {} });
+  expect(alert).not.toHaveBeenCalled();
+  sql.exec('UPDATE pack_reviews SET alert_retry_at=unixepoch()-1');
+  await deliver('payment.succeeded', { metadata: {} });
+  expect(alert).toHaveBeenCalledOnce();
+  expect(pending()).toHaveLength(1);
 });

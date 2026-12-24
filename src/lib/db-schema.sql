@@ -555,3 +555,43 @@ CREATE TABLE IF NOT EXISTS career_resume_requests (
   expires_at INTEGER NOT NULL,
   PRIMARY KEY(user_id,request_id)
 );
+
+-- Only server-created live sessions may settle automatically. Never store
+-- the bearer checkout URL. A consumed session stays consumed after refunds.
+CREATE TABLE IF NOT EXISTS live_checkout_sessions (
+  session_id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  product_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS live_checkout_claims (
+  session_id TEXT PRIMARY KEY NOT NULL REFERENCES live_checkout_sessions(session_id),
+  payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id)
+) WITHOUT ROWID;
+
+-- Keep only provider ID and totals needed to check a signed full refund.
+CREATE TABLE IF NOT EXISTS pack_reviews (
+  payment_id TEXT PRIMARY KEY NOT NULL,
+  first_seen INTEGER NOT NULL DEFAULT (unixepoch()),
+  amount_minor INTEGER,
+  currency TEXT,
+  alert_retry_at INTEGER DEFAULT 0,
+  refunded_at INTEGER
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS open_pack_reviews ON pack_reviews(first_seen, payment_id) WHERE refunded_at IS NULL;
+
+-- A delayed session registration can allow a subsequent delivery to settle.
+CREATE VIEW IF NOT EXISTS pending_pack_reviews AS
+SELECT r.payment_id, r.first_seen
+FROM pack_reviews r
+WHERE r.refunded_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.id = r.payment_id);
+
+-- Serialize against a concurrent refund even after the claim lookup.
+CREATE TRIGGER IF NOT EXISTS prevent_refunded_pack_credit BEFORE INSERT ON payments
+WHEN EXISTS (SELECT 1 FROM pack_reviews WHERE payment_id = NEW.id AND refunded_at IS NOT NULL)
+BEGIN
+  SELECT RAISE(ABORT, 'Pack payment already refunded');
+END;

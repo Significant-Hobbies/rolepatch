@@ -22,7 +22,17 @@ export async function holdPackPayment(data: unknown) {
         typeof item.product_id === 'string' &&
         getTokensForProduct(item.product_id)
     );
-    if (pack) return requiresReconciliation(data.payment_id, data.total_amount, data.currency);
+    const sessionId =
+      typeof data.checkout_session_id === 'string' ? data.checkout_session_id : null;
+    if (!pack) {
+      if (!sessionId) return held();
+      const session = await db.execute({
+        sql: 'SELECT 1 FROM live_checkout_sessions WHERE session_id=?',
+        args: [sessionId],
+      });
+      if (!session.rows.length) return held();
+    }
+    return requiresReconciliation(data.payment_id, data.total_amount, data.currency, !!sessionId);
   }
   return held();
 }
@@ -39,15 +49,24 @@ export async function refundedHold(paymentId: string) {
   return result.rows[0]?.refunded_at != null;
 }
 
-async function requiresReconciliation(paymentId: unknown, total: unknown, currency: unknown) {
+async function requiresReconciliation(
+  paymentId: unknown,
+  total: unknown,
+  currency: unknown,
+  hasSession: boolean
+) {
   if (typeof paymentId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(paymentId)) return held();
   const result = await db.execute({
-    sql: `INSERT INTO pack_reviews (payment_id, amount_minor, currency) VALUES (?, ?, ?)
-          ON CONFLICT(payment_id) DO NOTHING RETURNING first_seen`,
+    sql: `INSERT INTO pack_reviews (payment_id, amount_minor, currency, alert_retry_at)
+          SELECT ?, ?, ?, unixepoch()+30 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE id=?)
+          ON CONFLICT(payment_id) DO UPDATE SET alert_retry_at=excluded.alert_retry_at
+          WHERE refunded_at IS NULL AND alert_retry_at<=unixepoch()
+          RETURNING alert_retry_at`,
     args: [
       paymentId,
       typeof total === 'number' && Number.isSafeInteger(total) && total > 0 ? total : null,
       typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null,
+      paymentId,
     ],
   });
   if (result.rows.length) {
@@ -55,8 +74,21 @@ async function requiresReconciliation(paymentId: unknown, total: unknown, curren
       level: 'error',
       title: 'Review uncredited RolePatch payment',
     }).catch(() => false);
+    // A short lease suppresses concurrent retries but expires after an interrupted send.
+    await db.execute({
+      sql: 'UPDATE pack_reviews SET alert_retry_at=? WHERE payment_id=? AND alert_retry_at=?',
+      args: [sent ? null : 0, paymentId, result.rows[0].alert_retry_at],
+    });
     if (!sent) console.warn('rolepatch_pack_review_alert_unavailable');
-  } else if (await refundedHold(paymentId)) return new Response('Already refunded');
+  } else {
+    const state = await db.execute({
+      sql: `SELECT (SELECT refunded_at FROM pack_reviews WHERE payment_id=?) AS refunded,
+              EXISTS(SELECT 1 FROM payments WHERE id=?) AS paid`,
+      args: [paymentId, paymentId],
+    });
+    if (state.rows[0]?.refunded != null) return new Response('Already refunded');
+    if (!hasSession && state.rows[0]?.paid) return new Response('Already processed');
+  }
   return held();
 }
 
@@ -113,5 +145,5 @@ export async function checkLiveClaim(
   if (row?.payment_id === null) return null;
   if (row?.payment_id === grant.paymentId)
     return new Response('Already processed', { status: 200 });
-  return requiresReconciliation(grant.paymentId, grant.totalAmount, grant.currency);
+  return requiresReconciliation(grant.paymentId, grant.totalAmount, grant.currency, true);
 }

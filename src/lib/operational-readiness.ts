@@ -239,7 +239,7 @@ export async function getOperationalReadiness(
             ? 'Dodo checkout API, webhook verification, return URL, and token product IDs are configured.'
             : 'Dodo checkout needs a test or live mode, API key, webhook verification, return URL, and unique pack IDs.',
         nextStep: salesPaused
-          ? 'Keep checkout paused until live sales are approved.'
+          ? 'Keep checkout paused until live sales are approved. Only DODO_LIVE_CHECKOUT_ENABLED=true enables live sales.'
           : dodoCheckoutReady
             ? undefined
             : 'Configure DODO_PAYMENTS_ENVIRONMENT, DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
