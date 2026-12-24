@@ -5,6 +5,7 @@ import { v4 as uuid } from 'uuid';
 import { db } from '@/lib/db';
 import { isRecord, matchesCheckoutMode, parsePackPayment, parseRefund } from '@/lib/dodo-events';
 
+import { checkLiveClaim, liveSession, requiresReconciliation } from '@/lib/live-checkout';
 import { getDodoMode } from '@/lib/token-config';
 
 export async function POST(request: Request) {
@@ -41,6 +42,9 @@ export async function POST(request: Request) {
 
   if (eventType === 'payment.succeeded') {
     const grant = parsePackPayment(payload.data);
+    const live = process.env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode';
+    const sessionId = live ? liveSession(payload.data) : null;
+    if (live && (!sessionId || !grant)) return requiresReconciliation();
     if (!grant) return new Response('Invalid pack payment', { status: 400 });
     const { paymentId, productId, userId, totalAmount, currency, tokensToGrant } = grant;
 
@@ -48,8 +52,10 @@ export async function POST(request: Request) {
       sql: 'SELECT id FROM payments WHERE id = ?',
       args: [paymentId],
     };
-    const existing = await db.execute(paymentById);
-    if (existing.rows.length > 0) {
+    if (sessionId) {
+      const decision = await checkLiveClaim(sessionId, grant);
+      if (decision) return decision;
+    } else if ((await db.execute(paymentById)).rows.length > 0) {
       return new Response('Already processed', { status: 200 });
     }
 
@@ -61,6 +67,15 @@ export async function POST(request: Request) {
               VALUES (?, ?, ?, ?, ?, ?, 'completed', ?)`,
           args: [paymentId, userId, productId, totalAmount, currency, tokensToGrant, rawBody],
         },
+        // A competing payment claiming the same checkout aborts this entire batch.
+        ...(sessionId
+          ? [
+              {
+                sql: 'INSERT INTO live_checkout_claims (session_id,payment_id) VALUES (?,?)',
+                args: [sessionId, paymentId],
+              },
+            ]
+          : []),
         {
           sql: `INSERT INTO token_balances (user_id, balance, total_purchased, total_used)
               VALUES (?, ?, ?, 0)
@@ -81,6 +96,11 @@ export async function POST(request: Request) {
     } catch (error) {
       // Another delivery may have committed after our initial read. The payment
       // primary key and D1 rollback protect the balance even in that race.
+      if (sessionId) {
+        const decision = await checkLiveClaim(sessionId, grant);
+        if (decision) return decision;
+        throw error;
+      }
       const committed = await db.execute(paymentById);
       if (committed.rows.length === 0) throw error;
       return new Response('Already processed', { status: 200 });

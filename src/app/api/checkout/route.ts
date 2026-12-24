@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { getAuth } from '@/lib/auth';
+import { saveLiveSession } from '@/lib/live-checkout';
 import { db } from '@/lib/db';
 import { getDodoMode, getProductId, isLiveCheckoutPaused, isTokenPack } from '@/lib/token-config';
 
@@ -178,6 +179,9 @@ export async function POST(request: NextRequest) {
         'Checkout is temporarily unavailable. Try again in a few minutes.',
         true
       );
+    }
+    if (environment === 'live_mode') {
+      await saveLiveSession(checkoutSession.session_id, userId, productId);
     }
     return NextResponse.json({ checkout_url: checkoutSession.checkout_url });
   } catch (error) {

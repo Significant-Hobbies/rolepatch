@@ -83,7 +83,9 @@ async function balance(id: string) {
 function deliver(
   type: 'payment.succeeded' | 'refund.succeeded',
   metadata: unknown,
-  partial = false
+  partial = false,
+  sessionId?: string,
+  paymentId = 'pay_test'
 ) {
   const data =
     type === 'payment.succeeded'
@@ -101,7 +103,13 @@ function deliver(
         };
   const body = JSON.stringify({
     type,
-    data: { payment_id: 'pay_test', status: 'succeeded', currency: 'USD', ...data },
+    data: {
+      payment_id: paymentId,
+      checkout_session_id: sessionId,
+      status: 'succeeded',
+      currency: 'USD',
+      ...data,
+    },
   });
   const time = new Date();
   requestHeaders = new Headers({
@@ -227,4 +235,35 @@ it('prepares a single signup balance across two simultaneous checkouts', async (
   expect(responses.map((response) => response.status)).toEqual([200, 200]);
   expect(await balance(user.id)).toBe(3);
   expect(create).toHaveBeenCalledTimes(2);
+});
+
+it('binds an authenticated live checkout before handing off and reconciles unmatched payments', async () => {
+  const buyer = await login('session-owner');
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'true');
+  try {
+    create.mockResolvedValue({
+      session_id: 'cks_owned',
+      checkout_url: 'https://checkout.example/live',
+    });
+    expect((await buy()).status).toBe(200);
+    const { metadata } = create.mock.calls[0][0];
+    const send = (session: string, payment: string) =>
+      deliver('payment.succeeded', metadata, false, session, payment);
+    vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'false');
+    expect((await send('cks_direct', 'pay_direct')).status).toBe(422);
+    expect(await balance(buyer.id)).toBe(3);
+    expect((await send('cks_owned', 'pay_owned')).status).toBe(200);
+    expect((await send('cks_owned', 'pay_owned')).status).toBe(200);
+    expect(await balance(buyer.id)).toBe(13);
+    expect((await deliver('refund.succeeded', {}, false, 'cks_owned', 'pay_owned')).status).toBe(
+      200
+    );
+    expect(await balance(buyer.id)).toBe(3);
+    expect((await send('cks_owned', 'pay_again')).status).toBe(422);
+    expect(await balance(buyer.id)).toBe(3);
+  } finally {
+    vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
+    vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', undefined);
+  }
 });
