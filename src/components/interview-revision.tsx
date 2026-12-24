@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@saas-maker/ui/components/button';
+import { Label } from '@saas-maker/ui/components/label';
 import { Input } from '@saas-maker/ui/components/input';
 import { NativeSelect } from '@saas-maker/ui/components/native-controls';
 import { Textarea } from '@saas-maker/ui/components/textarea';
@@ -206,11 +207,12 @@ export function InterviewRevision({
             </div>
             <div className="max-h-96 overflow-y-auto p-2">
               {queue.map((row, i) => (
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   key={row.id}
                   aria-current={i === index ? 'step' : undefined}
-                  className="flex w-full items-start gap-3 rounded-lg p-3 text-left text-sm hover:bg-muted aria-current:bg-secondary"
+                  className="flex h-auto w-full items-start justify-start gap-3 rounded-lg p-3 text-left text-sm font-normal whitespace-normal hover:bg-muted aria-current:bg-secondary"
                   onClick={() => {
                     select(row.id);
                     document
@@ -229,7 +231,7 @@ export function InterviewRevision({
                     </span>
                   )}
                   <span className="[overflow-wrap:anywhere]">{row.title}</span>
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -296,25 +298,25 @@ function QuestionEditor({
   return (
     <form onSubmit={save} className="max-w-3xl rounded-xl border bg-card p-5">
       <fieldset disabled={pending} className="grid min-w-0 gap-4 text-sm">
-        <label>
+        <Label className="grid gap-2">
           Question
           <Textarea name="question" required maxLength={400} defaultValue={record?.title} />
-        </label>
+        </Label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label>
+          <Label className="grid gap-2">
             Topic
             <Input name="topic" maxLength={8000} defaultValue={record?.data.context ?? category} />
-          </label>
-          <label>
+          </Label>
+          <Label className="grid gap-2">
             Company
             <Input name="company" maxLength={400} defaultValue={record?.data.employer} />
-          </label>
+          </Label>
         </div>
-        <label>
+        <Label className="grid gap-2">
           Answer guide
           <Textarea name="guide" maxLength={8000} defaultValue={record?.data.summary} />
-        </label>
-        <label>
+        </Label>
+        <Label className="grid gap-2">
           Your answer
           <Textarea
             name="answer"
@@ -323,7 +325,7 @@ function QuestionEditor({
             defaultValue={record?.data.value}
             placeholder="Write it the way you’d say it out loud."
           />
-        </label>
+        </Label>
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2">
           <Button type="submit">{pending ? 'Saving…' : 'Save question'}</Button>
