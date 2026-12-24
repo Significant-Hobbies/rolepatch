@@ -114,6 +114,22 @@ async function isProductionRuntime(): Promise<boolean> {
   }
 }
 
+function paymentReadiness(env: EnvSnapshot) {
+  const uniquePacks = ['starter', 'pro', 'bulk'].every((pack) => getProductId(pack, env) !== null);
+  const webhookConfigured = configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY');
+  const dodoWebhookReady =
+    webhookConfigured && getDodoMode(env.DODO_PAYMENTS_ENVIRONMENT) !== null && uniquePacks;
+  const salesPaused = isLiveCheckoutPaused(env);
+  const missingCheckout = [
+    !configured(env, 'DODO_PAYMENTS_API_KEY') && 'payment API access',
+    !configured(env, 'DODO_PAYMENTS_RETURN_URL') && 'the return URL',
+    !webhookConfigured && 'webhook verification',
+    !uniquePacks && 'unique pack IDs',
+  ].filter(Boolean);
+  const dodoCheckoutReady = !salesPaused && dodoWebhookReady && missingCheckout.length === 0;
+  return { dodoWebhookReady, dodoCheckoutReady, salesPaused, missingCheckout };
+}
+
 export async function getOperationalReadiness(
   input: OperationalReadinessInput = {}
 ): Promise<OperationalReadiness> {
@@ -143,16 +159,8 @@ export async function getOperationalReadiness(
   });
   const knowledgebaseReady =
     configured(env, 'RAG_SERVICE_KEY') && configured(env, 'ROLEPATCH_RAG_INDEX_ID');
-  const dodoWebhookReady =
-    configured(env, 'DODO_PAYMENTS_WEBHOOK_KEY') &&
-    getDodoMode(env.DODO_PAYMENTS_ENVIRONMENT) !== null &&
-    ['starter', 'pro', 'bulk'].every((pack) => getProductId(pack, env) !== null);
-  const salesPaused = isLiveCheckoutPaused(env);
-  const dodoCheckoutReady =
-    !salesPaused &&
-    dodoWebhookReady &&
-    configured(env, 'DODO_PAYMENTS_API_KEY') &&
-    configured(env, 'DODO_PAYMENTS_RETURN_URL');
+  const { dodoWebhookReady, dodoCheckoutReady, salesPaused, missingCheckout } =
+    paymentReadiness(env);
 
   return {
     generatedAt: input.now ?? Date.now(),
@@ -224,12 +232,14 @@ export async function getOperationalReadiness(
         label: 'Payment checkout',
         status: dodoCheckoutReady ? 'ready' : 'needs_setup',
         detail: salesPaused
-          ? 'Live checkout is paused. Signed deliveries are handled separately.'
+          ? missingCheckout.length
+            ? `Live checkout is paused. Setup is incomplete for ${missingCheckout.join(', ')}.`
+            : 'Live checkout is paused. Signed deliveries are handled separately.'
           : dodoCheckoutReady
             ? 'Dodo checkout API, webhook verification, return URL, and token product IDs are configured.'
             : 'Dodo checkout needs a test or live mode, API key, webhook verification, return URL, and unique pack IDs.',
         nextStep: salesPaused
-          ? 'Keep DODO_LIVE_CHECKOUT_ENABLED off until the live sales release is approved.'
+          ? 'Keep checkout paused until live sales are approved.'
           : dodoCheckoutReady
             ? undefined
             : 'Configure DODO_PAYMENTS_ENVIRONMENT, DODO_PAYMENTS_API_KEY, DODO_PAYMENTS_WEBHOOK_KEY, DODO_PAYMENTS_RETURN_URL, and all DODO_PRODUCT_* IDs.',
