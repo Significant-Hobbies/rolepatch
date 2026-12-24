@@ -547,3 +547,37 @@ it('returns owned conflict revisions to individual and bulk writers while concea
   expect(foreign).toMatchObject(inaccessible);
   expect(foreign).not.toEqual(expect.objectContaining({ id: expect.any(String) }));
 });
+
+it('limits interview revision to active, visible questions in the owned profile in ID order', async () => {
+  const { id: profile_id } = await createProfile();
+  for (const id of [
+    'interview:02',
+    'other',
+    'interview:01',
+    'interview:private',
+    'interview:note',
+  ]) {
+    const sensitive = id === 'interview:private';
+    expect(
+      await callCareer('rolepatch_career_records_upsert', {
+        profile_id,
+        id,
+        kind: id.endsWith('note') ? 'note' : 'answer',
+        title: 'Why this role?',
+        data: { context: 'Career' },
+        sensitive,
+        include_sensitive: sensitive,
+      })
+    ).toMatchObject({ ok: true });
+  }
+  const args = { profile_id, interview_only: true, limit: 1 };
+  expect(await callCareer('rolepatch_career_records_list', args)).toMatchObject({
+    records: [{ id: 'interview:01' }],
+    next_cursor: 'interview:01',
+  });
+  expect(
+    await callCareer('rolepatch_career_records_list', { ...args, cursor: 'interview:01' })
+  ).toMatchObject({ records: [{ id: 'interview:02' }], next_cursor: null });
+  owner = 'other';
+  expect(await callCareer('rolepatch_career_records_list', args)).toMatchObject({ ok: false });
+});

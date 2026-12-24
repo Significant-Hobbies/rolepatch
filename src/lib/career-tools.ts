@@ -140,6 +140,10 @@ export const careerSchemas = {
   }),
   rolepatch_profiles_archive: z.strictObject({ ...profile, ...revision }),
   rolepatch_career_records_list: z.strictObject({
+    interview_only: z
+      .boolean()
+      .optional()
+      .describe('Only Interview Q&A records, in ID order. Filter by company or topic with query.'),
     ...profile,
     ...page,
     ...sensitive,
@@ -176,12 +180,12 @@ export const careerTools = (Object.keys(careerSchemas) as CareerToolName[]).map(
     rolepatch_profiles_archive:
       'Archive a profile while retaining its linked records and submitted versions.',
     rolepatch_career_records_list:
-      'Search and filter career records within one profile. Continue from next_cursor.',
+      'Search and filter career records within one profile. Use interview_only for Interview Q&A. Continue from next_cursor.',
     rolepatch_career_records_get: 'Read one owned career record by profile and record ID.',
     rolepatch_career_records_upsert:
-      'Create or patch one career record. Omitted data fields retain their values. Use clear_fields for explicit removal. Use an explicit stable ID. Revisions are required for edits. Preserve original text when editing approved wording.',
+      'Create or patch one career record. For Interview Q&A use kind answer, ID prefixed with interview:, question as title, data.context for topic, data.employer for company, data.summary for a hint and data.value for the personal answer. Omitted data fields retain their values. Use clear_fields for explicit removal. Use an explicit stable ID. Revisions are required for edits. Preserve original text when editing approved wording.',
     rolepatch_career_records_bulk_upsert:
-      'Import up to 50 records in order with per-item results. Put referenced roles or projects first.',
+      'Import up to 50 career records (including Interview Q&A using the upsert format) in order with per-item results. Put referenced roles or projects first.',
     rolepatch_career_records_delete:
       'Archive a record, or permanently delete an unreferenced record with permanent=true and confirm_id matching id.',
   };

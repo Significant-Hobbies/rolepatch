@@ -85,6 +85,7 @@ async function listRecords(user: string, input: Input<'rolepatch_career_records_
     Number(!!input.include_archived),
     Number(!!input.include_sensitive),
   ];
+  if (input.interview_only) sql += " AND kind='answer' AND id GLOB 'interview:*'";
   if (input.sections?.length) {
     sql += ` AND kind IN (${input.sections.map(() => '?').join(',')})`;
     args.push(...input.sections);

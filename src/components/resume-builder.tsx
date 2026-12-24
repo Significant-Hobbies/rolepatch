@@ -27,6 +27,7 @@ import { AchievementEvidenceBank } from '@/components/achievement-evidence-bank'
 import { useAuth } from '@/components/auth-provider';
 import { CareerResumeStudio } from '@/components/career-resume-studio';
 import { ArchivedCareerProfiles } from '@/components/archived-career-profiles';
+import { InterviewRevision } from '@/components/interview-revision';
 import { CareerProfilePanel } from '@/components/career-profile-panel';
 import { CreateResumeButton } from '@/components/create-resume-button';
 import { MasterResumeGuide } from '@/components/master-resume-guide';
@@ -62,6 +63,12 @@ const builderPages = {
     label: 'Career profile',
     title: 'Career profile',
     description: 'Manage the work history and answers you reuse on job applications.',
+  },
+  interviews: {
+    href: '/resume-builder/interviews',
+    label: 'Interview Q&A',
+    title: 'Interview Q&A',
+    description: 'Practise out loud, then compare your answer with your notes.',
   },
   generate: {
     href: '/resume-builder/generate',
@@ -108,7 +115,7 @@ export function ResumeBuilder({
   const resume = resumes.find((item) => item.id === selected);
   const { title, description, href } = builderPages[view];
   const editMaster = view === 'master';
-  const useProfile = view === 'profile' || view === 'generate';
+  const useProfile = !editMaster && view !== 'evidence';
   const masterPicker = (
     <MasterResumePicker
       resumes={resumes}
@@ -118,13 +125,13 @@ export function ResumeBuilder({
     />
   );
   return (
-    <main className="w-full min-w-0 max-w-6xl flex-1 space-y-6 p-4 md:p-6">
+    <main className="w-full min-w-0 max-w-6xl flex-1 space-y-5 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 id={`resume-builder-${view}-heading`} className="text-3xl font-bold tracking-tight">
             {title}
           </h1>
-          <p className="mt-2 max-w-xl text-muted-foreground">{description}</p>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
         </div>
         {editMaster && (
           <fieldset disabled={dirty} className="flex flex-wrap gap-2">
@@ -155,9 +162,10 @@ export function ResumeBuilder({
       )}
       {useProfile && (
         <CareerWorkspaceContent
+          onDirty={setDirty}
           view={view}
           resumeId={resume?.id}
-          masterPicker={masterPicker}
+          masterPicker={view === 'interviews' && resumes.length === 1 ? null : masterPicker}
           isGuest={isGuest}
           isPending={isPending}
         />
@@ -263,13 +271,15 @@ function MasterResumePicker({
 }
 
 function CareerWorkspaceContent({
+  onDirty,
   view,
   resumeId,
   masterPicker,
   isGuest,
   isPending,
 }: {
-  view: 'profile' | 'generate';
+  view: 'profile' | 'generate' | 'interviews';
+  onDirty: (dirty: boolean) => void;
   resumeId?: string;
   masterPicker: ReactNode;
   isGuest: boolean;
@@ -295,7 +305,9 @@ function CareerWorkspaceContent({
     <div className="space-y-6">
       {masterPicker}
       {resumeId ? (
-        view === 'profile' ? (
+        view === 'interviews' ? (
+          <InterviewRevision key={resumeId} profileId={resumeId} onDirty={onDirty} />
+        ) : view === 'profile' ? (
           <CareerProfilePanel key={resumeId} profileId={resumeId} />
         ) : (
           <CareerResumeStudio key={resumeId} profileId={resumeId} />
