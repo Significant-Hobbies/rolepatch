@@ -1,6 +1,7 @@
 'use client';
 
 import { WordCountPageView } from './page-view';
+import { countResumeSentences, countResumeWords } from '@/lib/resume-text-counts';
 import { useMemo, useState } from 'react';
 
 interface Stats {
@@ -17,9 +18,9 @@ interface Stats {
 function analyze(text: string): Stats {
   const characters = text.length;
   const charactersNoSpace = text.replace(/\s+/g, '').length;
-  const words = (text.match(/\S+/g) ?? []).length;
+  const words = countResumeWords(text);
   const lines = text.split(/\n/).length;
-  const sentences = (text.match(/[^.!?\n]+[.!?]+/g) ?? []).length;
+  const sentences = countResumeSentences(text);
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0).length;
   const bullets = text.split(/\n/).filter((l) => /^\s*[-*•]/.test(l)).length;
   // 230 words/min is the common skim rate for resumes / bullet copy.
