@@ -8,6 +8,10 @@ test.describe('settings operational readiness', () => {
     await workspace.signIn();
     await page.goto('/settings');
 
+    await expect(page.getByRole('heading', { name: 'AI provider' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Browser Rendering' })).toBeHidden();
+    await page.getByText('Check feature availability', { exact: false }).first().click();
+    await page.getByText('Set up the Chrome extension').click();
     await expect(page.getByRole('heading', { name: 'Feature availability' })).toBeVisible();
     await expect(
       page.getByText(

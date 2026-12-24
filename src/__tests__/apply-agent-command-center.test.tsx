@@ -1287,7 +1287,7 @@ describe('ApplyAgentCommandCenter', () => {
       screen.getByText(/Already tracking 1 submitted-stage role at this company/i)
     ).toBeDefined();
 
-    await user.click(screen.getAllByText('Guarded submit').at(-1)!);
+    await user.click(screen.getAllByRole('button', { name: 'Guarded submit' }).at(-1)!);
 
     expect(onRunGuardedSubmit).toHaveBeenCalledWith('queue-tailored');
   });

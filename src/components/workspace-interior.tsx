@@ -191,9 +191,10 @@ function WorkspaceHeader({
             />
           </SheetContent>
         </Sheet>
+        <RolePatchMark className="size-7 md:hidden" />
         <Separator orientation="vertical" className="hidden h-4 md:block" />
         <Breadcrumb>
-          <BreadcrumbList className="flex-nowrap">
+          <BreadcrumbList className="hidden md:flex md:flex-nowrap">
             <BreadcrumbItem className="hidden lg:block">
               <BreadcrumbLink asChild>
                 <Link href="/resume-builder" prefetch={false}>
