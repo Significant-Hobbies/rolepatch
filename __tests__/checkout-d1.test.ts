@@ -15,7 +15,7 @@ let platform: Awaited<ReturnType<typeof getPlatformProxy>>;
 let requestHeaders = new Headers();
 const create = vi.hoisted(() => vi.fn());
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env: platform.env }) }));
-vi.mock('@/lib/ping', () => ({ ping: vi.fn() }));
+vi.mock('@/lib/ping', () => ({ ping: vi.fn().mockResolvedValue(true) }));
 vi.mock('next/headers', () => ({ headers: async () => requestHeaders }));
 vi.mock('dodopayments', () => ({
   default: class {
@@ -252,6 +252,20 @@ it('binds an authenticated live checkout before handing off and reconciles unmat
       deliver('payment.succeeded', metadata, false, session, payment);
     vi.stubEnv('DODO_LIVE_CHECKOUT_ENABLED', 'false');
     expect((await send('cks_direct', 'pay_direct')).status).toBe(422);
+    const pending = async () =>
+      (
+        await db.execute(
+          "SELECT payment_id FROM pending_pack_reviews WHERE payment_id='pay_direct'"
+        )
+      ).rows.length;
+    expect(await pending()).toBe(1);
+    const refund = () => deliver('refund.succeeded', {}, false, 'cks_direct', 'pay_direct');
+    expect((await refund()).status).toBe(200);
+    expect((await refund()).status).toBe(200);
+    expect(await pending()).toBe(0);
+    expect((await send('cks_direct', 'pay_direct')).status).toBe(200);
+    // A delayed session match must not credit an already refunded payment.
+    expect((await send('cks_owned', 'pay_direct')).status).toBe(200);
     expect(await balance(buyer.id)).toBe(3);
     expect((await send('cks_owned', 'pay_owned')).status).toBe(200);
     expect((await send('cks_owned', 'pay_owned')).status).toBe(200);
