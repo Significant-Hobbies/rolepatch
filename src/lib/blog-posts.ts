@@ -15,152 +15,97 @@ export interface BlogPost {
 export const blogPosts: BlogPost[] = [
   {
     slug: 'why-tailoring-resume-matters',
-    title: 'Why Tailoring Your Resume for Every Job Actually Works',
-    seoTitle: 'Why Tailored Resumes Work | RolePatch',
+    title: 'How to tailor a resume to a job description',
+    seoTitle: 'How to Tailor a Resume to a Job Description | RolePatch',
     description:
-      "Data shows tailored resumes get 3x more interviews. Here's the science behind keyword matching, ATS systems, and what recruiters actually look for.",
+      'Use one project to write two different resume bullets. See which details to keep for a platform role or a support role, then check your edits.',
     date: '2026-03-16',
-    readTime: '5 min',
-    content: `## The Numbers Don't Lie
+    readTime: '2 min',
+    content: `One project can give you a strong opening bullet for two very different jobs. The trick is choosing which part of the work to put first.
 
-A controlled experiment on Reddit tested identical candidates applying to 58 jobs — 29 with a generic resume and 29 with tailored versions. The result: **5 interviews from tailored applications, 0 from generic ones.**
+Imagine you built a deployment script and wrote the troubleshooting guide for it. Releases went from 40 minutes to 12. You also trained six support engineers to diagnose failed deployments.
 
-That's not a marginal improvement. That's the difference between getting interviews and getting nothing.
+## Pick the evidence the job asks for
 
-## How ATS Systems Filter You Out
+**Platform engineering role.** The posting asks for release automation. Lead with the change you made and the time it saved.
 
-Over 90% of large companies use Applicant Tracking Systems (ATS) to screen resumes before a human ever sees them. These systems scan for keyword matches between your resume and the job description.
+“Built a Python deployment script that cut release time from 40 minutes to 12.”
 
-If the job asks for "project management" and your resume says "managed projects," some ATS systems won't catch the match. If the JD emphasizes "Python" and you buried it in line 47, the score drops.
+**Technical support role.** The posting asks for incident triage and team training. Start with who used your work.
 
-## What "Tailoring" Actually Means
+“Trained six support engineers to diagnose failed deployments using a troubleshooting guide I wrote.”
 
-It's not rewriting your entire resume for each job. It's:
+These are fictional examples. Use your own facts. If you only know how a process changed, describe that change and leave out the numbers.
 
-1. **Keyword alignment** — using the same terminology as the job description
-2. **Priority reordering** — putting the most relevant skills and experiences first
-3. **Bullet point tuning** — emphasizing the outcomes that match what the role needs
-4. **Removing noise** — cutting irrelevant experience that dilutes your match score
+## Try it on your own resume
 
-## The Problem: It Takes Forever
+Pick one requirement near the top of the job description. Find a project where you did that work. Write one sentence that names your contribution, who used it and what changed.
 
-At 30 minutes per tailored resume, applying to 5 jobs per day means 2.5 hours just on resume tweaking. That's why most people don't do it — and why those who do have a massive advantage.
+Paste the old and new lines into the [resume bullet checker](/tools/bullet-check). Look at the verb and length suggestions. Keep the wording accurate even if a different verb would score higher. “Led” and “contributed to” describe different responsibilities.
 
-## The Solution: AI + Transparency
+## Check the final version
 
-Tools like [RolePatch](/) can tailor your resume in seconds. But the key differentiator is **seeing what changed**. A diff view shows you every word the AI modified, so you stay in control and your resume still sounds like you.
-
-[Try RolePatch free — 3 tokens, no credit card →](/dashboard)`,
+[Compare both drafts word by word](/tools/diff). If you used AI, look especially closely at new numbers, dates and claims of ownership. Remove anything you could not explain in an interview. Then read the first two bullets without the job description. Can you tell which role you wrote them for?`,
   },
   {
     slug: 'ats-score-explained',
-    title: 'Resume ATS Scores Explained: What Job Seekers Should Track',
-    seoTitle: 'Resume ATS Score Explained for Job Seekers | RolePatch',
+    title: 'What does an ATS resume score actually measure?',
+    seoTitle: 'ATS Resume Scores Explained With an Example | RolePatch',
     description:
-      'What a resume ATS score measures for job applications: match coverage, parsing quality, and why there is no universal pass threshold. For job seekers, not school exams.',
+      'Compare a resume structure check with a keyword match. Work through an example and see what a percentage can tell you before you apply.',
     date: '2026-03-16',
-    readTime: '5 min',
-    content: `## What Is an ATS Score?
+    readTime: '2 min',
+    content: `A resume checker can give the same resume two different scores. One might flag a missing Experience heading. Another might flag a skill mentioned in the job description. Each calls for a different edit.
 
-An ATS score usually means a **resume-to-job match score** produced by a resume checker. It estimates how closely your resume reflects a specific job description. It is not a universal score shared by every Applicant Tracking System, and employers do not all use the same formula.
+## Is the resume easy to read as plain text?
 
-Treat the score as a comparison tool: use it to find missing evidence, improve the resume, and compare the new version with the original. It cannot predict whether a recruiter will interview you.
+Copy the text from the file you intend to submit. Paste it into the [ATS resume structure checker](/tools/ats-check). Look for a role that lost its dates, two columns that ran together, or contact details that disappeared.
 
-## How Resume Match Scores Work
+For example, if “2022–2025” sits beside the wrong employer in the pasted text, fix the layout in your original file. Export it and copy the text again. The checker sees what you paste, so it cannot tell you exactly how an employer will parse the file.
 
-A resume checker extracts signals from the job description and compares them with the resume. Useful signals include:
+## Does the resume describe the work in the posting?
 
-- **Required-skill coverage** — which named tools, certifications, and capabilities appear with supporting evidence
-- **Role and seniority alignment** — whether titles, scope, and responsibility match the opening
-- **Experience evidence** — whether relevant terms appear in concrete achievement bullets rather than an isolated keyword list
-- **Parsing quality** — whether standard headings and readable formatting let software identify experience, education, and skills
-- **Missing requirements** — which important job-description signals have no honest counterpart in the resume
+Open the [keyword checker](/tools/keywords) and choose **Try a sample comparison**. The platform engineering job asks for Docker and Kubernetes. The fictional resume mentions Docker and gives an example of automating deployments. It never says the candidate used Kubernetes.
 
-Exact matching is only one input. Adding a keyword you cannot support may raise a simplistic score while making the resume less credible to a recruiter.
+The percentage shows how many of the extracted terms appear in the resume. For example, six matches out of eight terms would give 75% coverage. That percentage tells you nothing about the chance of getting an interview.
 
-## ATS Score vs. ATS Metrics
+## Should you aim for a particular score?
 
-People use “ATS metrics” to describe several different things. For a job seeker, the useful metrics are:
+There is no universal passing score. Even a high match can hide a missing requirement. A team’s hiring metrics, such as how many applicants move to an interview, measure something else entirely.
 
-- **Parse completeness:** did the checker correctly identify your contact details, work history, education, and skills?
-- **Required-skill coverage:** how many genuinely relevant requirements are supported by your resume?
-- **Preferred-skill coverage:** which optional requirements strengthen your fit?
-- **Evidence quality:** are matched skills demonstrated through outcomes, scale, or ownership?
-- **Match improvement:** did a reviewed revision close real gaps without inventing experience?
-
-Recruiting teams track different operational ATS metrics, such as application completion, source of hire, time to review, and movement through interview stages. Those employer metrics are not your personal resume score.
-
-## Is There a Good ATS Score?
-
-There is no universal ATS pass score. A 75 in one checker is not equivalent to a 75 in another, and a company may use filters, recruiter review, knockout questions, or no numerical resume score at all.
-
-Use a score directionally. A revised resume should parse cleanly, cover the role's important requirements, and improve against the same job description and the same scoring method. Review every change before applying.
-
-## How to Check Your Score
-
-Use [RolePatch's free keyword checker](/tools/keywords) to compare one resume with one job description. It shows matched and missing terms so you can inspect the evidence behind the result instead of relying on a number alone.
-
-## How to Improve It
-
-1. **Fix parsing first** — use standard headings, readable text, and a straightforward structure
-2. **Match truthful terminology** — when your experience supports it, use the language the job description uses
-3. **Prioritize required skills** — make the most relevant evidence easy to find in recent roles and achievements
-4. **Show proof** — connect skills to outcomes, scale, ownership, or measurable impact
-5. **Remove unsupported keywords** — never add a requirement you cannot defend in an interview
-
-[Check your ATS score free →](/tools/keywords)`,
+For each missing term, ask whether you can point to a specific project. If you used the skill, explain where. Otherwise leave it out. [Read the worked keyword example](/blog/resume-keywords-guide) to see how a missing term can also be a wording difference.`,
   },
   {
     slug: 'resume-keywords-guide',
-    title: 'The Complete Guide to Resume Keywords in 2026',
+    title: 'How to find resume keywords in a job description',
+    seoTitle: 'How to Find Resume Keywords in a Job Description | RolePatch',
     description:
-      'Which keywords matter, which are filler, and how to find the right ones for any job description.',
+      'Work through a platform engineer posting. Learn when to add a missing term, when to keep your wording and when to leave a skill out.',
     date: '2026-03-16',
-    readTime: '6 min',
-    content: `## Keywords Are the Bridge
+    readTime: '2 min',
+    content: `Open the [free keyword checker](/tools/keywords) and choose **Try a sample comparison**. You can follow along without sharing a resume.
 
-Keywords connect your experience to what the employer is looking for. They're the terms that ATS systems scan for and that recruiters skim for in the first 6 seconds of reading your resume.
+## Read the posting first
 
-## Types of Keywords
+“Platform engineer to build Python services on AWS. Experience with Docker and Kubernetes required.”
 
-### Hard Skills (Highest Weight)
-Programming languages, tools, platforms, certifications. These are binary — you either know Python or you don't.
+The posting names four technologies and a task. Underline the required skills, then look for verbs that explain what you would do with them. If a term appears several times, read those sentences together. A repeated word might just be part of a team name.
 
-*Examples: React, AWS, Kubernetes, PMP, SQL, Figma, Tableau*
+## Sort the matches into three groups
 
-### Soft Skills (Low Weight Alone)
-Generic traits like "team player" or "detail-oriented" carry almost no weight unless backed by evidence.
+**A skill with evidence.** The sample resume says the engineer built Python services on AWS. Keep the project and the tools together. A list of technologies alone would lose the connection.
 
-*Better approach:* Instead of "strong communicator," write "Presented quarterly results to C-suite stakeholders across 4 departments."
+**A wording difference.** The posting says “build” and the resume says “built.” A literal comparison can flag “build” as missing. The past tense already describes completed work clearly. Leave it alone.
 
-### Action Verbs (Medium Weight)
-Verbs that match the JD's level of responsibility signal fit.
+**A gap in experience.** The resume mentions Docker. That alone gives you no basis for adding Kubernetes. If you did deploy a service to Kubernetes, name the service and describe your part in the deployment.
 
-*Junior:* built, implemented, developed, supported
-*Senior:* led, architected, designed, mentored, scaled
-*Executive:* transformed, established, drove, championed
+## What about soft skills?
 
-### Industry Terms (High Weight)
-Every industry has jargon. Using it signals insider knowledge.
+Suppose another posting asks for clear incident communication. “Strong communicator” is hard to assess. A specific example gives the reader something to ask about. For instance, “Wrote outage updates for the support team and briefed the next shift on unresolved issues.”
 
-*Tech:* microservices, CI/CD, agile, sprint, SLA
-*Finance:* P&L, due diligence, compliance, risk assessment
-*Marketing:* CAC, LTV, conversion rate, attribution
+## Make one edit and compare
 
-## How to Find the Right Keywords
-
-1. **Read the JD three times** — once for overview, once for required skills, once for nice-to-haves
-2. **Look for repeated words** — if "data analysis" appears 4 times, it's critical
-3. **Check "requirements" vs. "nice to have"** — requirements are must-match keywords
-4. **Use the keyword checker** — [RolePatch's free tool](/tools/keywords) extracts and compares automatically
-
-## Common Mistakes
-
-- **Keyword stuffing** — cramming keywords unnaturally. ATS may pass it but humans will reject it.
-- **Using abbreviations only** — write "Search Engine Optimization (SEO)" the first time, then "SEO" after.
-- **Ignoring the JD** — your resume should be a response to the job description, not a generic history.
-
-[Analyze your resume keywords free →](/tools/keywords)`,
+Clear the example, paste your own resume and job description, and review the missing terms. Edit one bullet. Use the [word-level comparison](/tools/diff) to check what changed. If a keyword displaced the result of your work, put the result back.`,
   },
 ];
 
