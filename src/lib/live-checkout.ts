@@ -32,7 +32,7 @@ export async function holdPackPayment(data: unknown) {
       });
       if (!session.rows.length) return held();
     }
-    return requiresReconciliation(data.payment_id, data.total_amount, data.currency, !!sessionId);
+    return requiresReconciliation(data.payment_id, data.total_amount, data.currency, sessionId);
   }
   return held();
 }
@@ -49,11 +49,15 @@ export async function refundedHold(paymentId: string) {
   return result.rows[0]?.refunded_at != null;
 }
 
+function positiveMinorUnits(total: unknown) {
+  return typeof total === 'number' && Number.isSafeInteger(total) && total > 0 ? total : null;
+}
+
 async function requiresReconciliation(
   paymentId: unknown,
   total: unknown,
   currency: unknown,
-  hasSession: boolean
+  sessionId: string | null
 ) {
   if (typeof paymentId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(paymentId)) return held();
   const result = await db.execute({
@@ -64,7 +68,7 @@ async function requiresReconciliation(
           RETURNING alert_retry_at`,
     args: [
       paymentId,
-      typeof total === 'number' && Number.isSafeInteger(total) && total > 0 ? total : null,
+      positiveMinorUnits(total),
       typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null,
       paymentId,
     ],
@@ -83,11 +87,13 @@ async function requiresReconciliation(
   } else {
     const state = await db.execute({
       sql: `SELECT (SELECT refunded_at FROM pack_reviews WHERE payment_id=?) AS refunded,
-              EXISTS(SELECT 1 FROM payments WHERE id=?) AS paid`,
-      args: [paymentId, paymentId],
+              EXISTS(SELECT 1 FROM payments WHERE id=?
+                AND (? IS NULL OR EXISTS(SELECT 1 FROM live_checkout_claims
+                  WHERE session_id=? AND payment_id=?))) AS acknowledged`,
+      args: [paymentId, paymentId, sessionId, sessionId, paymentId],
     });
     if (state.rows[0]?.refunded != null) return new Response('Already refunded');
-    if (!hasSession && state.rows[0]?.paid) return new Response('Already processed');
+    if (state.rows[0]?.acknowledged) return new Response('Already processed');
   }
   return held();
 }
@@ -145,5 +151,5 @@ export async function checkLiveClaim(
   if (row?.payment_id === null) return null;
   if (row?.payment_id === grant.paymentId)
     return new Response('Already processed', { status: 200 });
-  return requiresReconciliation(grant.paymentId, grant.totalAmount, grant.currency, true);
+  return requiresReconciliation(grant.paymentId, grant.totalAmount, grant.currency, sessionId);
 }

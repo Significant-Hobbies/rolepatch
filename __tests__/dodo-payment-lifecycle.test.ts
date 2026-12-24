@@ -674,3 +674,20 @@ it('recovers an interrupted alert only after its delivery lease expires', async 
   expect(alert).toHaveBeenCalledOnce();
   expect(pending()).toHaveLength(1);
 });
+
+it('acknowledges a settled payment only on its original session after a mapping change', async () => {
+  vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'live_mode');
+  const order = { metadata: marked, checkout_session_id: 'session-1' };
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  vi.stubEnv('DODO_PRODUCT_STARTER', 'replacement');
+  expect((await deliver('payment.succeeded', order)).status).toBe(200);
+  sql.exec(
+    "INSERT INTO live_checkout_sessions VALUES('session-2','buyer','starter-test',unixepoch())"
+  );
+  expect(
+    (await deliver('payment.succeeded', { ...order, checkout_session_id: 'session-2' })).status
+  ).toBe(422);
+  expect(balance()).toBe(27);
+  expect(alert).not.toHaveBeenCalled();
+  expect(pending()).toEqual([]);
+});
