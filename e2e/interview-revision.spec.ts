@@ -76,3 +76,47 @@ test('MCP exposes the question filter and answer format', async ({ request }) =>
     })
   );
 });
+
+test('reordering preserves a confirmed answer and clearing it removes verification', async ({
+  page,
+  workspace,
+}) => {
+  await workspace.signIn();
+  const profile = workspace.seedResume('# Alex');
+  workspace.query(
+    "INSERT INTO career_records(user_id,profile_id,id,kind,title,data_json) VALUES(?,?,?,'answer',?,?)",
+    workspace.userId,
+    profile,
+    'interview:verified',
+    'Why?',
+    JSON.stringify({ value: 'My answer', verification_status: 'user_confirmed' })
+  );
+  const data = () =>
+    JSON.parse(
+      String(
+        workspace.query(
+          'SELECT data_json FROM career_records WHERE user_id=? AND profile_id=? AND id=?',
+          workspace.userId,
+          profile,
+          'interview:verified'
+        )[0].data_json
+      )
+    );
+  await page.goto('/resume-builder/interviews');
+  const edit = page.getByRole('button', { name: 'Edit answer' });
+  const save = page.getByRole('button', { name: 'Save question' });
+  await edit.click();
+  await page.getByLabel('Custom position').fill('2');
+  await save.click();
+  await expect(edit).toBeVisible();
+  expect(data()).toEqual({
+    value: 'My answer',
+    verification_status: 'user_confirmed',
+    interview_order: 2,
+  });
+  await edit.click();
+  await page.getByLabel('Your answer').fill('');
+  await save.click();
+  await expect(page.getByRole('button', { name: 'Write answer' })).toBeVisible();
+  expect(data()).toEqual({ verification_status: 'unverified', interview_order: 2 });
+});

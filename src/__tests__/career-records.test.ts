@@ -625,26 +625,51 @@ it('orders the whole interview set before pagination with stable ties and privat
           limit: 1,
           cursor,
         });
-        expect(result).toMatchObject({ records: [{ id }], next_cursor: index === 2 ? null : id });
-        cursor = id;
+        expect(result).toMatchObject({
+          records: [{ id }],
+          next_cursor: index === 2 ? null : expect.any(String),
+        });
+        if (!('next_cursor' in result)) throw new Error('Missing cursor');
+        cursor = result.next_cursor ?? undefined;
       }
     }
   }
-  expect(
-    await callCareer('rolepatch_career_records_list', {
+  const list = (extra: Record<string, unknown>) =>
+    callCareer('rolepatch_career_records_list', {
       ...base,
       sort_by: 'company',
       query: 'acme',
-      cursor: 'interview:1',
-    })
-  ).toMatchObject({ records: [{ id: 'interview:2' }] });
+      limit: 1,
+      ...extra,
+    });
+  const first = await list({});
+  if (!('next_cursor' in first) || !first.next_cursor) throw new Error('Missing cursor');
+  const cursor = first.next_cursor;
+  expect(await list({ cursor })).toMatchObject({ records: [{ id: 'interview:2' }] });
+  const stale = { ok: false, code: 'invalid_cursor' };
+  expect(await list({ cursor, sort_direction: 'desc' })).toMatchObject(stale);
+  expect(await list({ cursor: 'company:ASC:1:interview:3', query: '' })).toMatchObject(stale);
   expect(
-    await callCareer('rolepatch_career_records_list', {
-      ...base,
-      sort_by: 'custom',
-      cursor: 'interview:3',
+    await callCareer('rolepatch_career_records_upsert', {
+      profile_id,
+      id: 'interview:1',
+      expected_revision: 1,
+      kind: 'answer',
+      title: 'Beta',
+      data: { employer: 'Acme A' },
     })
-  ).toMatchObject({ records: [] });
+  ).toMatchObject({ ok: true });
+  expect(await list({ cursor })).toMatchObject(stale);
+  const refreshed = await list({});
+  if (!('next_cursor' in refreshed) || !refreshed.next_cursor) throw new Error('Missing cursor');
+  expect(
+    await callCareer('rolepatch_career_records_delete', {
+      profile_id,
+      id: 'interview:2',
+      expected_revision: 1,
+    })
+  ).toMatchObject({ ok: true });
+  expect(await list({ cursor: refreshed.next_cursor })).toMatchObject(stale);
   expect(
     await callCareer('rolepatch_career_records_list', { ...base, sort_by: 'invalid' })
   ).toMatchObject({ ok: false });

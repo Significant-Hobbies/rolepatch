@@ -165,6 +165,13 @@ export const careerSchemas = {
       .describe('Only Interview Q&A records. Filter by company or topic with query.'),
     ...profile,
     ...page,
+    cursor: z
+      .string()
+      .trim()
+      .min(1)
+      .max(220)
+      .optional()
+      .describe('Use next_cursor unchanged. On invalid_cursor restart from the first page.'),
     ...sensitive,
     sections: kinds,
     query: z.string().max(300).optional(),

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { callCareer } from '@/lib/actions/career-records';
-import type { CareerRecord } from '@/lib/career-tools';
+import type { CareerData, CareerRecord } from '@/lib/career-tools';
 
 const topic = (item: CareerRecord) => item.data.context || 'General';
 const answered = (item: CareerRecord) => Boolean(item.data.value?.trim());
@@ -311,6 +311,28 @@ function QuestionEditor({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const field = (key: string) => String(form.get(key) ?? '').trim();
+    const data: CareerData = {};
+    const clear_fields: (keyof CareerData)[] = [];
+    for (const [key, name] of [
+      ['context', 'topic'],
+      ['employer', 'company'],
+      ['value', 'answer'],
+      ['summary', 'guide'],
+    ] as const) {
+      const value = field(name);
+      const previous = record?.data[key] ?? '';
+      const normalized = previous.replace(/\r\n?/g, '\n').trim();
+      if (
+        value ===
+        (key === 'context' || key === 'employer' ? normalized.replaceAll('\n', '') : normalized)
+      )
+        continue;
+      if (value) data[key] = value;
+      else clear_fields.push(key);
+    }
+    const position = field('position');
+    if (position) data.interview_order = Number(position);
+    else if (record?.data.interview_order) clear_fields.push('interview_order');
     setPending(true);
     try {
       const result = await callCareer('rolepatch_career_records_upsert', {
@@ -319,15 +341,8 @@ function QuestionEditor({
         expected_revision: record?.revision,
         kind: 'answer',
         title: field('question'),
-        data: {
-          context: field('topic'),
-          employer: field('company'),
-          value: field('answer'),
-          summary: field('guide'),
-          ...(field('position') ? { interview_order: Number(field('position')) } : {}),
-        },
-        clear_fields:
-          !field('position') && record?.data.interview_order ? ['interview_order'] : undefined,
+        data,
+        clear_fields,
       });
       if (!result.ok) {
         setError(result.error);
@@ -352,7 +367,11 @@ function QuestionEditor({
         <div className="grid gap-3 sm:grid-cols-2">
           <Label className="grid gap-2">
             Topic
-            <Input name="topic" maxLength={8000} defaultValue={record?.data.context ?? category} />
+            <Input
+              name="topic"
+              maxLength={8000}
+              defaultValue={record ? record.data.context : category}
+            />
           </Label>
           <Label className="grid gap-2">
             Company
