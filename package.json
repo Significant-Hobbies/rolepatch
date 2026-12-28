@@ -96,6 +96,7 @@
     "clsx": "2.1.1",
     "codemirror": "^6.0.2",
     "dodopayments": "^2.43.0",
+    "jose": "6.2.4",
     "linkedom": "^0.18.13",
     "lucide-react": "^1.27.0",
     "mammoth": "^1.13.1",
