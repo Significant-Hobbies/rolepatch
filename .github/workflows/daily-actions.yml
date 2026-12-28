@@ -1,0 +1,88 @@
+name: Daily action aggregate
+on:
+  schedule:
+    - cron: '23 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+jobs:
+  report:
+    if: github.repository_id == '1404321656' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # No checkout or dependencies in the credentialed job.
+      - name: Report yesterday's complete IST aggregate
+        env:
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: python3 -I {0}
+        run: |
+          import datetime as dt
+          import json
+          import os
+          import re
+          import urllib.parse
+          import urllib.request
+
+          RECEIVER = 'https://health.sassmaker.com/v1/fleet/daily-actions'
+          DATABASE = '6d29da06-bc98-44e0-b0b4-a2fc56c61226'
+          SQL = """
+          WITH bounded AS MATERIALIZED (
+            SELECT job_id, created_at, status, prior_status, source FROM application_events NOT INDEXED LIMIT 5001
+          )
+          SELECT CASE WHEN count(*) <= 5000 AND count(*) = count(
+            CASE WHEN typeof(created_at) = 'integer' AND created_at BETWEEN 0 AND 9999999999 THEN 1 END
+          ) THEN count(DISTINCT CASE
+            WHEN created_at >= ?1 AND created_at < ?2 AND status = 'applied' AND prior_status IS NOT 'applied' AND source <> 'migration_snapshot'
+            THEN job_id END)
+          END AS total FROM bounded
+          """
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+
+          def request(url, token, payload=None):
+              body = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request(url, data=body, headers={
+                  'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'
+              })
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
+                  if not 200 <= response.status < 300:
+                      raise ValueError()
+                  if url != RECEIVER:
+                      return json.loads(response.read(65536))
+
+          def publish(now, env, send):
+              account = env['ACCOUNT']
+              if not re.fullmatch('[a-f0-9]{32}', account) or not env['TOKEN']:
+                  raise ValueError()
+              end = now.astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30))).replace(
+                  hour=0, minute=0, second=0, microsecond=0)
+              start = end - dt.timedelta(days=1)
+              result = send(
+                  f'https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{DATABASE}/query',
+                  env['TOKEN'], {'sql': SQL, 'params': [int(start.timestamp()), int(end.timestamp())]})
+              statement, = result['result']
+              row, = statement['results']
+              total = row['total']
+              if (result['success'] is not True or statement['success'] is not True or
+                      type(total) is not int or not 0 <= total <= 5000):
+                  raise ValueError()
+              oidc = env['ACTIONS_ID_TOKEN_REQUEST_URL']
+              if urllib.parse.urlsplit(oidc).scheme != 'https':
+                  raise ValueError()
+              oidc += ('&' if '?' in oidc else '?') + urllib.parse.urlencode({'audience': RECEIVER})
+              bearer = send(oidc, env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'])['value']
+              if not isinstance(bearer, str) or not bearer:
+                  raise ValueError()
+              send(RECEIVER, bearer, {'date': start.date().isoformat(), 'count': total})
+
+          if __name__ == '__main__':
+              try:
+                  publish(dt.datetime.now(dt.timezone.utc), os.environ, request)
+              except Exception:
+                  raise SystemExit('Daily aggregate unavailable') from None
