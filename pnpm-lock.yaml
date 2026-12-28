@@ -98,6 +98,9 @@ importers:
       dodopayments:
         specifier: ^2.43.0
         version: 2.43.0
+      jose:
+        specifier: 6.2.4
+        version: 6.2.4
       linkedom:
         specifier: ^0.18.13
         version: 0.18.13
