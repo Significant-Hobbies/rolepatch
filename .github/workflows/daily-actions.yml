@@ -4,6 +4,10 @@ on:
     - cron: '23 19 * * *'
   workflow_dispatch:
 
+concurrency:
+  group: daily-actions
+  cancel-in-progress: false
+
 permissions:
   id-token: write
 
@@ -15,32 +19,17 @@ jobs:
     steps:
       # No checkout or dependencies in the credentialed job.
       - name: Report yesterday's complete IST aggregate
-        env:
-          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         shell: python3 -I {0}
         run: |
           import datetime as dt
           import json
           import os
           import re
-          import urllib.error
           import urllib.parse
           import urllib.request
 
           RECEIVER = 'https://health.sassmaker.com/v1/fleet/daily-actions'
-          DATABASE = '6d29da06-bc98-44e0-b0b4-a2fc56c61226'
-          SQL = """
-          WITH bounded AS MATERIALIZED (
-            SELECT job_id, created_at, status, prior_status, source FROM application_events NOT INDEXED LIMIT 5001
-          )
-          SELECT CASE WHEN count(*) <= 5000 AND count(*) = count(
-            CASE WHEN typeof(created_at) = 'integer' AND created_at BETWEEN 0 AND 9999999999 THEN 1 END
-          ) THEN count(DISTINCT CASE
-            WHEN created_at >= CAST(?1 AS INTEGER) AND created_at < CAST(?2 AS INTEGER) AND status = 'applied' AND prior_status IS NOT 'applied' AND source <> 'migration_snapshot'
-            THEN job_id END)
-          END AS total FROM bounded
-          """
+          PRODUCT = 'https://rolepatch.com/api/internal/fleet/daily-actions'
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args):
@@ -48,7 +37,8 @@ jobs:
 
           def request(url, token, payload=None):
               body = None if payload is None else json.dumps(payload).encode()
-              req = urllib.request.Request(url, data=body, headers={
+              method = 'POST' if url in (PRODUCT, RECEIVER) else 'GET'
+              req = urllib.request.Request(url, data=body, method=method, headers={
                   'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'
               })
               with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
@@ -57,40 +47,38 @@ jobs:
                   if url != RECEIVER:
                       return json.loads(response.read(65536))
 
+          def identity(env, send, audience):
+              url = urllib.parse.urlsplit(env['ACTIONS_ID_TOKEN_REQUEST_URL'])
+              if url.scheme != 'https' or not re.fullmatch(r'[a-z0-9.-]+\.actions\.githubusercontent\.com', url.netloc):
+                  raise ValueError()
+              params = urllib.parse.parse_qsl(url.query, keep_blank_values=True)
+              if any(k == 'audience' for k, _ in params):
+                  raise ValueError()
+              oidc = url._replace(query=urllib.parse.urlencode(params + [('audience', audience)])).geturl()
+              token = send(oidc, env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'])['value']
+              if not isinstance(token, str) or not token:
+                  raise ValueError()
+              return token
+
           def publish(now, env, send):
-              stage = 'setup'
+              stage = 'product identity'
               try:
-                  account = env['ACCOUNT']
-                  if not re.fullmatch('[a-f0-9]{32}', account) or not env['TOKEN']:
-                      raise ValueError()
-                  end = now.astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30))).replace(
-                      hour=0, minute=0, second=0, microsecond=0)
-                  start = end - dt.timedelta(days=1)
-                  stage = 'database'
-                  result = send(
-                      f'https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{DATABASE}/query',
-                      env['TOKEN'], {'sql': SQL, 'params': [str(int(start.timestamp())), str(int(end.timestamp()))]})
-                  statement, = result['result']
-                  row, = statement['results']
-                  total = row['total']
-                  if (result['success'] is not True or statement['success'] is not True or
+                  bearer = identity(env, send, PRODUCT)
+                  stage = 'aggregate'
+                  result = send(PRODUCT, bearer)
+                  start = now.astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30))).date() - dt.timedelta(days=1)
+                  total = result['count']
+                  if (set(result) != {'date', 'count'} or result['date'] != start.isoformat() or
                           type(total) is not int or not 0 <= total <= 5000):
                       raise ValueError()
-                  stage = 'identity'
-                  oidc = env['ACTIONS_ID_TOKEN_REQUEST_URL']
-                  if urllib.parse.urlsplit(oidc).scheme != 'https':
-                      raise ValueError()
-                  oidc += ('&' if '?' in oidc else '?') + urllib.parse.urlencode({'audience': RECEIVER})
-                  bearer = send(oidc, env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'])['value']
-                  if not isinstance(bearer, str) or not bearer:
+                  stage = 'receiver identity'
+                  token = identity(env, send, RECEIVER)
+                  if token == bearer:
                       raise ValueError()
                   stage = 'delivery'
-                  send(RECEIVER, bearer, {'date': start.date().isoformat(), 'count': total})
-              except Exception as error:
-                  # Never include exception messages, URLs, credentials, response bodies or counts.
-                  status = error.code if isinstance(error, urllib.error.HTTPError) else None
-                  suffix = f' HTTP {status}' if type(status) is int and 100 <= status <= 599 else ''
-                  raise SystemExit(f'Daily aggregate unavailable: {stage}{suffix}') from None
+                  send(RECEIVER, token, {'date': start.isoformat(), 'count': total})
+              except Exception:
+                  raise SystemExit(f'Daily aggregate unavailable: {stage}') from None
 
           if __name__ == '__main__':
               publish(dt.datetime.now(dt.timezone.utc), os.environ, request)
