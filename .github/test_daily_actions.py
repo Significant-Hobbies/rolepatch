@@ -4,6 +4,7 @@ import pathlib
 import sqlite3
 import textwrap
 import unittest
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ class Aggregate(unittest.TestCase):
         if len(self.calls) == 1:
             self.assertTrue(url.startswith("https://api.cloudflare.com/client/v4/accounts/"))
             self.assertEqual(token, "d1")
-            self.assertEqual(payload["params"], [start, end])
+            self.assertEqual(payload["params"], [str(start), str(end)])
             total, = self.db.execute(payload["sql"], payload["params"]).fetchone()
             return {"success": True, "result": [{"success": True, "results": [{"total": total}]}]}
         if len(self.calls) == 2:
@@ -66,9 +67,39 @@ class Aggregate(unittest.TestCase):
 
     def test_overflow_is_unknown(self):
         self.insert((i, start, 'applied', None, 'tracker') for i in range(5001))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(SystemExit, '^Daily aggregate unavailable: database$'):
             scope["publish"](now, self.env, self.send)
         self.assertEqual(len(self.calls), 1)
+
+    def test_http_errors_disclose_only_stage_and_status(self):
+        for index, stage in enumerate(('database', 'identity', 'delivery')):
+            self.calls.clear()
+
+            def fail(*args):
+                if len(self.calls) == index:
+                    raise HTTPError('private url', 403, 'private message', {}, None)
+                return self.send(*args)
+
+            with self.assertRaisesRegex(SystemExit, f'^Daily aggregate unavailable: {stage} HTTP 403$'):
+                scope['publish'](now, self.env, fail)
+            self.assertEqual(len(self.calls), index)
+
+    def test_invalid_responses_never_echo_values(self):
+        for response in ({'result': ['private']}, {'success': False, 'message': 'private'}):
+            with self.assertRaisesRegex(SystemExit, '^Daily aggregate unavailable: database$'):
+                scope['publish'](now, self.env, lambda *args: response)
+        with self.assertRaisesRegex(SystemExit, '^Daily aggregate unavailable: setup$'):
+            scope['publish'](now, {}, self.send)
+        self.assertEqual(self.calls, [])
+
+    def test_previous_day_just_before_ist_midnight(self):
+        def capture(url, token, payload):
+            self.calls.append(payload['params'])
+            return {}
+
+        with self.assertRaisesRegex(SystemExit, '^Daily aggregate unavailable: database$'):
+            scope['publish'](now - dt.timedelta(seconds=1), self.env, capture)
+        self.assertEqual(self.calls, [[str(start - 86400), str(start)]])
 
     def test_database_and_privileges(self):
         self.assertIn(scope["DATABASE"], (ROOT / "wrangler.toml").read_text())
