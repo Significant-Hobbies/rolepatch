@@ -5,12 +5,15 @@
  * `performance.now()`, reports it via the `Server-Timing` response header,
  * and logs requests slower than 200 ms via `console.warn`.
  */
+import { DAILY_PATH, dailyActions } from './daily-actions.mjs';
 import { observeRequest } from './app-health.mjs';
 
 export function withTiming(handler) {
   return async (request, env, ctx) => {
-    const start = performance.now();
     const url = new URL(request.url);
+    // Never instrument, cache or forward the private reporting endpoint.
+    if (url.pathname === DAILY_PATH) return dailyActions(request, env);
+    const start = performance.now();
     const response = await handler(request, env, ctx);
     const duration = performance.now() - start;
 
