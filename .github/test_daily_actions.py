@@ -1,8 +1,11 @@
 """Offline execution of the workflow's isolated Python step with synthetic service responses."""
+import base64
+import json
 import datetime as dt
 import pathlib
 import textwrap
 import unittest
+import unittest.mock
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
@@ -18,8 +21,43 @@ now = dt.datetime.fromisoformat("2026-01-01T18:30:00+00:00")
 product = 'https://rolepatch.com/api/internal/fleet/daily-actions'
 
 
+def fixture(audience, **updates):
+    claims = dict(iss='https://token.actions.githubusercontent.com', aud=audience,
+                  iat=100, nbf=95, exp=400)
+    claims.update(updates)
+    data = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip('=')
+    return 'test.' + data + '.fixture'
+
+
 class Aggregate(unittest.TestCase):
+    def test_timing_and_audience(self):
+        delay = scope['ready_delay']
+        self.assertEqual(delay(fixture(receiver), receiver, 99), 3)
+        self.assertEqual(delay(fixture(receiver), receiver, 105), 0)
+        for updates in [dict(nbf=111), dict(exp=102), dict(iat=True), dict(iss='other'), dict(aud='other')]:
+            with self.assertRaises(ValueError):
+                delay(fixture(receiver, **updates), receiver, 100)
+
+    def test_no_post_after_wrong_audience(self):
+        for index, stage in ((1, 'source'), (3, 'delivery')):
+            self.calls.clear()
+
+            def wrong(*args):
+                result = self.send(*args)
+                if len(self.calls) == index:
+                    return {'value': fixture('private')}
+                return result
+
+            with self.assertRaisesRegex(SystemExit, f'^Daily aggregate unavailable: {stage} identity timing or audience$'):
+                scope['publish'](now, self.env, wrong)
+            self.assertEqual(len(self.calls), index)
+
     def setUp(self):
+        self.clock = unittest.mock.Mock()
+        self.clock.time.return_value = 100
+        original = scope['time']
+        scope['time'] = self.clock
+        self.addCleanup(scope.__setitem__, 'time', original)
         self.calls = []
         self.env = {
             'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://pipelines.actions.githubusercontent.com/token?v=1',
@@ -34,15 +72,16 @@ class Aggregate(unittest.TestCase):
             audience = product if len(self.calls) == 1 else receiver
             self.assertEqual(parse_qs(urlsplit(url).query), {'v': ['1'], 'audience': [audience]})
             self.assertIsNone(payload)
-            return {'value': 'first' if len(self.calls) == 1 else 'second'}
+            return {'value': fixture(audience)}
         if len(self.calls) == 2:
-            self.assertEqual((url, token, payload), (product, 'first', None))
+            self.assertEqual((url, token, payload), (product, fixture(product), None))
             return self.result
-        self.assertEqual((url, token, payload), (receiver, 'second', self.result))
+        self.assertEqual((url, token, payload), (receiver, fixture(receiver), self.result))
 
     def test_single_read_and_delivery_separate_audiences(self):
         scope['publish'](now, self.env, self.send)
         self.assertEqual(len(self.calls), 4)
+        self.assertEqual(self.clock.sleep.call_args_list, [unittest.mock.call(2)] * 2)
         self.calls.clear()
         self.result = {'date': '2025-12-31', 'count': 0}
         scope['publish'](now - dt.timedelta(seconds=1), self.env, self.send)
@@ -62,7 +101,7 @@ class Aggregate(unittest.TestCase):
 
         def reused(*args):
             result = self.send(*args)
-            return {'value': 'first'} if len(self.calls) == 3 else result
+            return {'value': fixture(product)} if len(self.calls) == 3 else result
 
         with self.assertRaisesRegex(SystemExit, '^Daily aggregate unavailable: receiver identity$'):
             scope['publish'](now, self.env, reused)
@@ -77,7 +116,7 @@ class Aggregate(unittest.TestCase):
                     raise HTTPError('private url', 403, 'private message', {}, None)
                 return self.send(*args)
 
-            with self.assertRaisesRegex(SystemExit, f'^Daily aggregate unavailable: {stage}$'):
+            with self.assertRaisesRegex(SystemExit, f'^Daily aggregate unavailable: {stage} HTTP 403$'):
                 scope['publish'](now, self.env, fail)
             self.assertEqual(len(self.calls), index)
 
