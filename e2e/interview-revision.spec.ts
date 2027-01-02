@@ -57,21 +57,32 @@ test('MCP exposes the question filter and answer format', async ({ request }) =>
   const { result } = await response.json();
   expect(result.tools).toContainEqual(
     expect.objectContaining({
-      name: 'rolepatch_career_records_list',
+      name: 'rolepatch_read_career',
       inputSchema: expect.objectContaining({
         properties: expect.objectContaining({
-          sort_by: expect.objectContaining({
-            enum: ['id', 'category', 'company', 'question', 'answered', 'custom'],
+          records: expect.objectContaining({
+            properties: expect.objectContaining({
+              sort_by: expect.objectContaining({
+                enum: ['id', 'category', 'company', 'question', 'answered', 'custom'],
+              }),
+              sort_direction: expect.objectContaining({ enum: ['asc', 'desc'] }),
+              interview_only: expect.objectContaining({ type: 'boolean' }),
+            }),
           }),
-          sort_direction: expect.objectContaining({ enum: ['asc', 'desc'] }),
-          interview_only: expect.objectContaining({ type: 'boolean' }),
         }),
       }),
     })
   );
   expect(result.tools).toContainEqual(
     expect.objectContaining({
-      name: 'rolepatch_career_records_upsert',
+      name: 'rolepatch_edit_career',
+      inputSchema: expect.objectContaining({
+        properties: expect.objectContaining({
+          save_record: expect.objectContaining({
+            description: expect.stringContaining('Interview Q&A'),
+          }),
+        }),
+      }),
       description: expect.stringContaining('Interview Q&A'),
     })
   );

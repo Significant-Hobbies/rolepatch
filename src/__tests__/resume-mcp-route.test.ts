@@ -40,7 +40,7 @@ it('negotiates the protocol and lists tools', async () => {
     await (await POST(request({ jsonrpc: '2.0', id: 2, method: 'tools/list' }))).json()
   ).toMatchObject({
     result: {
-      tools: [{ name: 'rolepatch_tailor_resume' }, { name: 'rolepatch_render_resume_pdf' }],
+      tools: [{ name: 'rolepatch_resume_utilities' }, { name: 'rolepatch_tailor_resume' }],
     },
   });
   expect(GET().status).toBe(405);
