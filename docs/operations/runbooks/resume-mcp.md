@@ -14,11 +14,20 @@ Fixed-wording tailoring: [ADR-0008](../../architecture/decisions/0008-fixed-word
 The source of the input contract is
 [`resume-assistant-input.ts`](../../../src/lib/resume-assistant-input.ts).
 
+## Hosted tool discovery
+
+Ten hosted tools provide the existing operations. For a grouped tool, supply
+one named option containing its arguments. For example, call
+`rolepatch_read_career` with `{"records":{"interview_only":true}}`.
+Below, `rolepatch_read_career.records` denotes this nesting. Existing clients
+can still call the original operation names. The two resume generators and the
+signed-in resume list keep their own names and authorization requirements.
+
 ## Hosted ChatGPT permissions
 
 Deploy the Worker before applying D1 migration 0007. Verify that the two legacy
 public ChatGPT registrations have the current registration scopes after migration.
-Refresh the app tools in ChatGPT and call `rolepatch_applications_list`. The tool
+Refresh the app tools in ChatGPT and call `rolepatch_read_applications.applications`. The tool
 catalog declares its base OAuth scopes. A protected call can return
 `mcp/www_authenticate` in tool-result metadata to request additional consent.
 Approve the displayed scopes and repeat the call. A valid prior grant retains
@@ -68,9 +77,9 @@ input schemas and annotations. Every account operation derives the owner from
 the authorization grant. Database writes return the persisted ID and revision.
 Use the corresponding read tool to retrieve stored content. Dates on tracker tools are Unix seconds.
 
-1. Call `rolepatch_profiles_create` with a stable `request_id`, a name and
+1. Call `rolepatch_edit_career.create_profile` with a stable `request_id`, a name and
    optionally `is_default: true`. Keep the returned profile ID.
-2. Call `rolepatch_career_records_bulk_upsert` with the profile ID and stable
+2. Call `rolepatch_edit_career.import_records` with the profile ID and stable
    record IDs. Add employment and projects before achievements that reference
    them. Keep original text, attribution and approved wording in separate fields.
    Follow `next_cursor` when reading a large profile. To include sensitive answers,
@@ -78,19 +87,19 @@ Use the corresponding read tool to retrieve stored content. Dates on tracker too
    When a verified claim changes, obtain the candidate’s confirmation before
    sending `reconfirm: true` with the updated verification status. To restore
    an archived fact, upsert it with `restore: true` and its current revision.
-3. Call `rolepatch_applications_bulk_upsert` with an `items` array. Give every
+3. Call `rolepatch_edit_applications.import` with an `items` array. Give every
    create item a stable request ID and a job URL, board-qualified ID or explicit
-   manual ID. Inspect each item’s result. Filter `rolepatch_applications_list`
+   manual ID. Inspect each item’s result. Filter `rolepatch_read_applications.applications`
    by status or due date, then retain the application ID and revision.
 4. Call `rolepatch_generate_resume` with the profile ID and a request ID.
    Add `application_id` to target a tracked opening. Review Markdown, source
    IDs and warnings. Set `save_to_history: true` to keep the generated version.
-5. Attach an exact saved version through `rolepatch_materials_upsert` with
+5. Attach an exact saved version through `rolepatch_edit_materials.save_material` with
    `kind: "resume"`, `reference_type: "resume_version"` and `reference_id`.
-   Export with `rolepatch_render_resume_pdf` and `version_id`. A rendering retry
+   Export with `rolepatch_resume_utilities.pdf` and `version_id`. A rendering retry
    uses no generation credits.
 6. Record a candidate-reported submission or interview with
-   `rolepatch_application_events_add`. Supply `material_versions` with the IDs and exact revisions used
+   `rolepatch_edit_applications.add_event`. Supply `material_versions` with the IDs and exact revisions used
    for that submission. To correct an application, read its current revision, then send
    `expected_revision` with the edit.
 
@@ -100,7 +109,7 @@ RolePatch uses the normalized record first, then the oldest active match with an
 Every original application and document remains available by ID. New saved resumes capture
 the exact job description used for that version.
 
-Example batch item for `rolepatch_applications_bulk_upsert`:
+Example batch item for `rolepatch_edit_applications.import`:
 
 ```json
 {"items":[{"request_id":"intake-2026-001","manual_id":"referral-001","company":"Example Systems","role":"Backend Engineer","status":"ready","jd_text":"Build APIs in Go."}]}
@@ -188,10 +197,10 @@ above and one owner-approved tool call. Actual ChatGPT connection and signed-in 
 ## Tools and examples
 
 - `rolepatch_resume_profiles`: list owned cloud profile IDs/names when signed in.
-- `rolepatch_resolve_job`: normalize a URL or board-qualified ID without fetching it.
+- `rolepatch_resume_utilities.job`: normalize a URL or board-qualified ID without fetching it.
 - `rolepatch_tailor_resume`: prepare a reviewed, unsaved draft; request `format: "pdf"` when the user asks for a file.
-- `rolepatch_render_resume_pdf`: render supplied draft Markdown without generation credits or persistence.
-- `rolepatch_check_keywords`: compare supplied `resume_markdown` and `jd_text` using the same keyword score as the editor. The request sends those fields to RolePatch. It uses no saved records or credits and does not persist the texts.
+- `rolepatch_resume_utilities.pdf`: render supplied draft Markdown without generation credits or persistence.
+- `rolepatch_resume_utilities.keywords`: compare supplied `resume_markdown` and `jd_text` using the same keyword score as the editor. The request sends those fields to RolePatch. It uses no saved records or credits and does not persist the texts.
 
 Example tool arguments (synthetic data):
 
@@ -367,6 +376,6 @@ The JSON API includes `pdf: { filename, mime_type, data_base64 }`: decode the ba
 
 Review every draft (`requires_review: true`). Rendering precedes optional History saving. Export failure returns `ok: false`, `code: "pdf_render_failed"` (plain API HTTP 502), recoverable `markdown`/`changes`, draft/review metadata and `persisted: false`; no History is saved. Successful AI generation still uses its existing one credit; source fallback already refunds. Do not repeat tailoring just to obtain the PDF.
 
-Retry `rolepatch_render_resume_pdf` with the returned Markdown as `resume_markdown`, or POST `{ "operation": "render_pdf", "resume_markdown": "<returned draft Markdown>" }` to `/api/resume`.
+Retry `rolepatch_resume_utilities.pdf` with the returned Markdown as `resume_markdown`, or POST `{ "operation": "render_pdf", "resume_markdown": "<returned draft Markdown>" }` to `/api/resume`.
 
 Rendering uses no AI credits, profile lookup or persistence. Supply text, not a saved draft ID; up to 40,000 characters accommodates summaries and saved material. Extra job/resume-ID/save fields are rejected. Existing credentials still pass scope/revocation checks; MCP-audience tokens remain MCP-only.

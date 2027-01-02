@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { groupTools } from '../src/lib/mcp-choices.mjs';
+
 const DEFAULT_BASE_URL = 'http://localhost:3000';
 const PROTOCOL_VERSION = '2024-11-05';
 
@@ -371,6 +373,31 @@ function toolResult(result) {
   };
 }
 
+// Keep guarded single and batch submission distinct from all preparation.
+const catalog = groupTools(TOOLS, {
+  rolepatch_read_queue: {
+    description: 'Inspect application readiness, packets and receipts.',
+    options: {
+      queue: 'rolepatch_queue_list',
+      packets: 'rolepatch_packets_list',
+      receipts: 'rolepatch_receipts_list',
+    },
+  },
+  rolepatch_edit_queue: {
+    description: 'Manage the review queue without submitting applications.',
+    options: {
+      add: 'rolepatch_queue_add',
+      retry: 'rolepatch_queue_retry',
+      status: 'rolepatch_queue_status',
+      bulk_status: 'rolepatch_queue_status_bulk',
+    },
+  },
+  rolepatch_check_readiness: {
+    description: 'Check browser readiness without submitting applications.',
+    options: { single: 'rolepatch_browser_check', batch: 'rolepatch_browser_check_batch' },
+  },
+});
+
 async function handleRequest(message) {
   switch (message.method) {
     case 'initialize':
@@ -380,12 +407,15 @@ async function handleRequest(message) {
         serverInfo: { name: 'rolepatch-apply-agent', version: '0.1.0' },
       };
     case 'tools/list':
-      return { tools: TOOLS };
+      return { tools: catalog.tools };
     case 'tools/call': {
       const name = message.params?.name;
       const args = message.params?.arguments ?? {};
       if (typeof name !== 'string') throw new Error('params.name is required');
-      return toolResult(await callTool(name, args));
+      const call = catalog.resolve(name, args);
+      if (!call)
+        throw jsonRpcError(-32602, 'Supply exactly one supported option with its arguments.');
+      return toolResult(await callTool(call.name, call.args));
     }
     case 'shutdown':
       return null;
@@ -409,7 +439,12 @@ async function dispatch(message) {
   const hasId = Object.hasOwn(message, 'id');
 
   if (!hasId) {
-    if (message.method === 'notifications/initialized' || message.method === 'exit') return;
+    if (
+      message.method === 'tools/call' ||
+      message.method === 'notifications/initialized' ||
+      message.method === 'exit'
+    )
+      return;
     try {
       await handleRequest(message);
     } catch (err) {
