@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
+import { groupTools } from '@/lib/mcp-choices.mjs';
 import { POST } from '@/app/api/mcp/route';
 import { careerToolScopes } from '@/lib/career-scopes';
 import { RESUME_MCP_TOOLS, callResumeMcpTool } from '@/lib/resume-mcp';
@@ -68,7 +69,7 @@ it('publishes each of 33 operations once and checks the same grants as direct ca
         expect(withResumeAccess).toHaveBeenCalledExactlyOnceWith(
           expect.any(Request),
           expect.any(Function),
-          expect.any(Boolean),
+          !['rolepatch_resolve_job', 'rolepatch_check_keywords'].includes(name),
           careerToolScopes(name, args)
         );
       }
@@ -76,6 +77,44 @@ it('publishes each of 33 operations once and checks the same grants as direct ca
   }
   expect(new Set(seen)).toEqual(new Set(RESUME_MCP_TOOLS.map((t) => t.name)));
   expect(seen).toHaveLength(33);
+});
+
+it('challenges saved PDF access and allows a supplied guest draft with the same tool', async () => {
+  const real = await vi.importActual<typeof import('@/lib/resume-access')>('@/lib/resume-access');
+  for (const [pdf, protectedCall] of [
+    [{ version_id: 'fixture' }, true],
+    [{ resume_markdown: '# Guest resume example' }, false],
+  ] as const) {
+    vi.clearAllMocks();
+    vi.mocked(withResumeAccess).mockImplementationOnce(real.withResumeAccess);
+    const { result } = await send('tools/call', {
+      name: 'rolepatch_resume_utilities',
+      arguments: { pdf },
+      _meta: { 'openai/locale': 'en-US' },
+    });
+    if (protectedCall) {
+      expect(result._meta['mcp/www_authenticate'][0]).toContain('materials:read');
+      expect(callResumeMcpTool).not.toHaveBeenCalled();
+    } else {
+      expect(callResumeMcpTool).toHaveBeenCalledExactlyOnceWith('rolepatch_render_resume_pdf', pdf);
+    }
+  }
+});
+
+it('retains standalone metadata and refuses to mix metadata in one group', () => {
+  const a = {
+    name: 'a',
+    inputSchema: { type: 'object' },
+    annotations: { readOnlyHint: true },
+    _meta: { grant: 'a' },
+  };
+  const b = { ...a, name: 'b' };
+  const groups = { read: { description: 'Read', options: { one: 'a', two: 'b' } } };
+  expect(groupTools([a, b], groups).tools[0]).toMatchObject({
+    _meta: a._meta,
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  });
+  expect(() => groupTools([a, { ...b, _meta: { grant: 'b' } }], groups)).toThrow(/metadata/);
 });
 
 it('rejects mixed, inherited and malformed choices without dispatch', async () => {
@@ -142,4 +181,69 @@ it('keeps guarded submit separate from local queue and browser preparation', () 
   expect(replies[2].error.code).toBe(-32602);
   expect(replies[3].error.message).toContain('queue_id');
   expect(replies[3].error).toEqual(replies[4].error);
+});
+
+it('routes every queue choice exactly once and ignores a notification before dispatch', () => {
+  const args = { job_id: 'job', queue_id: 'queue', queue_ids: ['queue'], status: 'skipped' };
+  const calls = [
+    ['read_queue', 'queue', 'queue_list'],
+    ['read_queue', 'packets', 'packets_list'],
+    ['read_queue', 'receipts', 'receipts_list'],
+    ['edit_queue', 'add', 'queue_add'],
+    ['edit_queue', 'retry', 'queue_retry'],
+    ['edit_queue', 'status', 'queue_status'],
+    ['edit_queue', 'bulk_status', 'queue_status_bulk'],
+    ['check_readiness', 'single', 'browser_check'],
+    ['check_readiness', 'batch', 'browser_check_batch'],
+  ].flatMap(([group, key, operation]) => [
+    { name: `rolepatch_${group}`, arguments: { [key]: args } },
+    { name: `rolepatch_${operation}`, arguments: args },
+  ]);
+  for (const name of [
+    'rolepatch_browser_submit',
+    'rolepatch_browser_submit_batch',
+    'rolepatch_receipts_record',
+  ])
+    calls.push({ name, arguments: args });
+  const input = [...calls, calls[0]]
+    .map((params, id) => {
+      const json = JSON.stringify({
+        jsonrpc: '2.0',
+        id: id === calls.length ? undefined : id,
+        method: 'tools/call',
+        params,
+      });
+      return `Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`;
+    })
+    .join('');
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    globalThis.fetch=async (url,init)=>{
+      const request={url,method:init.method,body:init.body};
+      console.error(JSON.stringify(request));
+      return Response.json(request);
+    };
+    await import('./scripts/apply-agent-mcp.mjs');
+  `,
+    ],
+    {
+      input,
+      encoding: 'utf8',
+      env: { NODE_ENV: 'test', ROLEPATCH_SESSION_COOKIE: 'fixture' },
+      timeout: 5000,
+    }
+  );
+  expect(child.status).toBe(0);
+  const requests = child.stderr
+    .trim()
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line));
+  expect(requests).toHaveLength(calls.length);
+  for (let i = 0; i < 18; i += 2) expect(requests[i]).toEqual(requests[i + 1]);
+  expect(requests.filter((r) => r.url.endsWith('/browser-submit'))).toHaveLength(2);
 });

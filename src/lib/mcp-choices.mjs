@@ -20,10 +20,12 @@ export function groupTools(tools, groups) {
     const { securitySchemes, _meta } = members[0];
     if (
       members.some(
-        (member) => JSON.stringify(member.securitySchemes) !== JSON.stringify(securitySchemes)
+        (member) =>
+          JSON.stringify(member.securitySchemes) !== JSON.stringify(securitySchemes) ||
+          JSON.stringify(member._meta) !== JSON.stringify(_meta)
       )
     ) {
-      throw new Error('Grouped operations must require the same base grants');
+      throw new Error('Grouped operations must require the same base grants and metadata');
     }
     choices.set(name, targets);
     const hints = members.map((member) => member.annotations);
@@ -37,12 +39,17 @@ export function groupTools(tools, groups) {
         maxProperties: 1,
         additionalProperties: false,
       },
-      ...(securitySchemes ? { securitySchemes, _meta } : {}),
+      ...(securitySchemes ? { securitySchemes } : {}),
+      ...(_meta ? { _meta } : {}),
       ...(hints.every(Boolean)
         ? {
             annotations: {
               readOnlyHint: hints.every((hint) => hint.readOnlyHint === true),
-              destructiveHint: hints.some((hint) => hint.destructiveHint !== false),
+              destructiveHint: hints.some(
+                (hint) =>
+                  hint.destructiveHint === true ||
+                  (hint.readOnlyHint !== true && hint.destructiveHint !== false)
+              ),
               idempotentHint: hints.every((hint) => hint.idempotentHint === true),
               openWorldHint: hints.some((hint) => hint.openWorldHint !== false),
             },
